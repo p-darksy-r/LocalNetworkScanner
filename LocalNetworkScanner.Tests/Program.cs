@@ -15,6 +15,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -4183,6 +4184,60 @@ List<(string Name, Func<Task> Run)> tests =
                 Directory.Delete(directory, recursive: true);
         }
     }),
+    ("Desktop CSV exports only the rows shown in grid order", () => RunOnSta(() =>
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "LocalNetworkScanner.Tests", Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(directory, "visible.csv");
+        try
+        {
+            CsvTestDialogs dialogs = new();
+            using MainViewModel model = new(dialogs, new DesktopActionService(),
+                new UiSettingsService(Path.Combine(directory, "settings.json")));
+            NetworkDevice[] devices =
+            [
+                new() { IpAddress = IPAddress.Parse("192.0.2.10"), Hostname = "lab-a", IsFavorite = true },
+                new() { IpAddress = IPAddress.Parse("192.0.2.3"), Hostname = "lab-hidden" },
+                new() { IpAddress = IPAddress.Parse("192.0.2.6"), Hostname = "other", IsFavorite = true },
+                new() { IpAddress = IPAddress.Parse("192.0.2.2"), Hostname = "lab-b", IsFavorite = true }
+            ];
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(MainViewModel).GetField("_lastResult", instance)!.SetValue(model,
+                CreateResult(devices, DateTimeOffset.UtcNow));
+            typeof(MainViewModel).GetMethod("ReplaceDevices", instance)!
+                .CreateDelegate<Action<IReadOnlyList<NetworkDevice>>>(model)(devices);
+            model.SearchText = "lab";
+            model.SelectedFilter = model.Filters.Single(filter => filter.Key == "favorite");
+            model.DevicesView.SortDescriptions.Add(new SortDescription(
+                nameof(DeviceRowViewModel.IpSortKey), ListSortDirection.Ascending));
+
+            Equal(2, model.VisibleDeviceCount);
+            Equal(true, model.ExportCsvCommand.CanExecute(null));
+            dialogs.PickPath = title =>
+            {
+                Equal(model.VisibleCsvExportLabel, title);
+                True(title.Contains("(2)", StringComparison.Ordinal), "Deve indicar as duas linhas a exportar.");
+                // Changing the view while the picker is open must not change what was selected for export.
+                model.SearchText = "no match";
+                return path;
+            };
+            model.ExportCsvCommand.ExecuteAsync().GetAwaiter().GetResult();
+            string[] rows = File.ReadAllLines(path);
+            Equal(3, rows.Length);
+            True(rows[1].Contains("\"192.0.2.2\"", StringComparison.Ordinal), "A primeira linha deve respeitar a ordenação numérica.");
+            True(rows[2].Contains("\"192.0.2.10\"", StringComparison.Ordinal), "O segundo dispositivo visível deve aparecer a seguir.");
+
+            Equal(0, model.VisibleDeviceCount);
+            Equal(false, model.ExportCsvCommand.CanExecute(null));
+            dialogs.PickPath = _ => throw new InvalidOperationException("Não deveria abrir o diálogo sem linhas visíveis.");
+            model.ExportCsvCommand.ExecuteAsync().GetAwaiter().GetResult();
+            True(rows.SequenceEqual(File.ReadAllLines(path)), "Uma vista vazia não deve substituir o CSV.");
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    })),
     ("CSV export neutralizes formulas", async () =>
     {
         string directory = Path.Combine(Path.GetTempPath(), "LocalNetworkScanner.Tests", Guid.NewGuid().ToString("N"));
@@ -4301,6 +4356,145 @@ List<(string Name, Func<Task> Run)> tests =
                 Directory.Delete(directory, recursive: true);
         }
     }),
+    ("Offline inventory reopens v8 data and the exact saved map", async () =>
+    {
+        using TemporaryTestFile report = new("inventory.json");
+        NetworkScanResult original = CreateTopologyExportResult();
+        NetworkDevice printer = original.Devices.Single();
+        printer.Notes = "Relatório de QA";
+        printer.Model = "P-12";
+        printer.IsFavorite = true;
+        printer.DiscoveryMethods = DiscoveryMethod.Arp | DiscoveryMethod.Mdns;
+        printer.Ports = [new() { Port = 631, ServiceName = "ipp" }];
+        printer.IdentityEvidence = [new() { Method = DiscoveryMethod.Mdns, Source = "DNS-SD", Model = "P-12" }];
+        printer.Topology.VlanId = 37;
+        // The endpoint is report data; reading the inventory must not resolve or open it.
+        printer.SsdpLocation = "https://printer.invalid/device.xml";
+        await new ExportService().ExportJsonAsync(original, report.Path);
+        JsonNode json = JsonNode.Parse(await File.ReadAllTextAsync(report.Path))!;
+        json["scan"]!["IsPartial"] = true;
+        json["topologyMap"]!["nodes"]![0]!["Label"] = "Saved label, not derivable from the devices";
+        json["topologyMap"]!["edges"]![0]!["Evidence"] = "Saved edge evidence";
+        await File.WriteAllTextAsync(report.Path, json.ToJsonString());
+
+        OfflineScanSnapshot saved = await new ScanSnapshotReader().ReadAsync(report.Path);
+        Equal(original.NetworkInterface.NetworkCidr, saved.Result.NetworkInterface.NetworkCidr);
+        Equal(original.CompletedAt, saved.Result.CompletedAt);
+        Equal(true, saved.Result.IsPartial);
+        Equal(original.Diagnostics.Single().Code, saved.Result.Diagnostics.Single().Code);
+        NetworkDevice reopened = saved.Result.Devices.Single();
+        Equal(printer.IpAddress, reopened.IpAddress);
+        Equal(printer.IsOnline, reopened.IsOnline);
+        Equal(printer.Alias, reopened.Alias);
+        Equal(printer.Notes, reopened.Notes);
+        Equal(true, reopened.IsFavorite);
+        Equal(printer.DiscoveryMethods, reopened.DiscoveryMethods);
+        Equal(printer.SsdpLocation, reopened.SsdpLocation);
+        Equal("DNS-SD", reopened.IdentityEvidence.Single().Source);
+        Equal("ipp", reopened.Ports.Single().ServiceName);
+        Equal(37, reopened.Topology.VlanId);
+        True(saved.TopologyMap.Nodes.Any(node => node.Label == "Saved label, not derivable from the devices"),
+            "Reopening must use the exported nodes, not infer a new network map.");
+        True(saved.TopologyMap.Edges.Any(edge => edge.Evidence == "Saved edge evidence"),
+            "Reopening must preserve the original edge evidence.");
+        await new ExportService().ExportJsonAsync(CreateResult([], original.CompletedAt), report.Path);
+        Equal(0, (await new ScanSnapshotReader().ReadAsync(report.Path)).Result.Devices.Count);
+    }),
+    ("Offline inventory rejects malformed, incompatible and inconsistent files", async () =>
+    {
+        using TemporaryTestFile report = new("invalid.json");
+        ScanSnapshotReader reader = new();
+        NetworkScanResult original = CreateTopologyExportResult();
+        await new ExportService().ExportSupportJsonAsync(original, report.Path);
+        await ThrowsAsync<InvalidDataException>(() => reader.ReadAsync(report.Path));
+        await new ExportService().ExportJsonAsync(original, report.Path);
+        string valid = await File.ReadAllTextAsync(report.Path);
+        Action<JsonNode>[] corruptions =
+        [
+            json => json["schemaVersion"] = 99,
+            json => json.AsObject().Remove("topologyMap"),
+            json => json["devices"]![0]!["ip"] = "not-an-address.invalid",
+            json => json["devices"]![0]!["identityConfidence"] = 999,
+            json => json["devices"]![0]!["ports"] = new JsonArray((JsonNode?)null),
+            json => json["scan"]!["Warnings"] = JsonSerializer.SerializeToNode(Enumerable.Repeat("warning", 4_097)),
+            json => json["devices"]!.AsArray().Add(json["devices"]![0]!.DeepClone()),
+            json => json["topologyMap"]!["nodes"]!.AsArray().Add(json["topologyMap"]!["nodes"]![0]!.DeepClone()),
+            json => json["topologyMap"]!["edges"]![0]!["TargetId"] = "missing-node"
+        ];
+        foreach (Action<JsonNode> corrupt in corruptions)
+        {
+            JsonNode json = JsonNode.Parse(valid)!;
+            corrupt(json);
+            await File.WriteAllTextAsync(report.Path, json.ToJsonString());
+            await ThrowsAsync<InvalidDataException>(() => reader.ReadAsync(report.Path));
+        }
+        await File.WriteAllTextAsync(report.Path, "{");
+        await ThrowsAsync<InvalidDataException>(() => reader.ReadAsync(report.Path));
+        using (FileStream oversized = File.Create(report.Path))
+            oversized.SetLength(ScanSnapshotReader.MaximumFileBytes + 1L);
+        await ThrowsAsync<InvalidDataException>(() => reader.ReadAsync(report.Path));
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        await ThrowsAsync<OperationCanceledException>(() => reader.ReadAsync(report.Path, cancelled.Token));
+    }),
+    ("WPF opens and closes snapshots without enabling live network actions", () => RunOnStaAsync(async () =>
+    {
+        using TemporaryTestFile report = new("saved.json");
+        using MainViewModel model = new(new UserDialogService(), new DesktopActionService(),
+            new UiSettingsService(Path.ChangeExtension(report.Path, ".settings.json")));
+        LocalNetworkInterface current = CreateInterface();
+        model.NetworkInterfaces.Add(current);
+        model.SelectedNetworkInterface = current;
+        model.NetworkCidr = "192.168.1.16/28";
+        NetworkScanResult original = CreateTopologyExportResult();
+        original.Devices[0].Ports =
+        [
+            new() { Port = 80, ServiceName = "http" },
+            new() { Port = 445, ServiceName = "smb" },
+            new() { Port = 3389, ServiceName = "rdp" }
+        ];
+        await new ExportService().ExportJsonAsync(original, report.Path);
+        await model.OpenSnapshotAsync(report.Path);
+        Equal(true, model.IsOfflineSnapshot);
+        Equal(false, model.IsOpeningSnapshot);
+        Equal(false, model.IsScanning);
+        Equal(1, model.VisibleDeviceCount);
+        Equal(original.Devices[0].Alias, model.SelectedDevice?.Alias);
+        Equal(true, model.HasTopologyMap);
+        Equal(true, model.CopyIpCommand.CanExecute(null));
+        Equal(true, model.ExportCsvCommand.CanExecute(null));
+        Equal(false, model.ScanCommand.CanExecute(null));
+        Equal(false, model.CanEditSelectedDeviceMetadata);
+        Equal(false, model.PingCommand.CanExecute(null));
+        Equal(false, model.TracerouteCommand.CanExecute(null));
+        Equal(false, model.OpenWebCommand.CanExecute(null));
+        Equal(false, model.OpenExplorerCommand.CanExecute(null));
+        Equal(false, model.RemoteDesktopCommand.CanExecute(null));
+        Equal(false, model.WakeOnLanCommand.CanExecute(null));
+        Equal(false, model.RefreshInterfacesCommand.CanExecute(null));
+        Equal(false, model.UpdateOuiDatabaseCommand.CanExecute(null));
+        Equal(false, model.ExportGraphMlCommand.CanExecute(null));
+        Equal(false, model.SaveDeviceMetadataCommand.CanExecute(null));
+        NetworkMap? savedMap = model.TopologyMap;
+        DeviceRowViewModel? savedRow = model.SelectedDevice;
+        await File.WriteAllTextAsync(report.Path, "{}");
+        await ThrowsAsync<InvalidDataException>(() => model.OpenSnapshotAsync(report.Path));
+        Equal(savedRow, model.SelectedDevice);
+        Equal(savedMap, model.TopologyMap);
+        Equal(true, model.IsOfflineSnapshot);
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        await ThrowsAsync<OperationCanceledException>(() => model.OpenSnapshotAsync(report.Path, cancelled.Token));
+        Equal(savedRow, model.SelectedDevice);
+        Equal(true, model.CloseSnapshotCommand.CanExecute(null));
+        model.CloseSnapshotCommand.Execute(null);
+        Equal(false, model.IsOfflineSnapshot);
+        Equal(false, model.HasTopologyMap);
+        Equal(0, model.VisibleDeviceCount);
+        Equal(current, model.SelectedNetworkInterface);
+        Equal("192.168.1.16/28", model.NetworkCidr);
+        Equal(false, model.IsScanning);
+    })),
     ("Support export excludes network identifiers", async () =>
     {
         string directory = Path.Combine(Path.GetTempPath(), "LocalNetworkScanner.Tests", Guid.NewGuid().ToString("N"));
@@ -5244,6 +5438,9 @@ List<(string Name, Func<Task> Run)> tests =
             languageSelector.SelectedValue = "en-US";
             Equal("en-US", languageSelector.SelectedValue?.ToString());
             Equal("Copy IP", copyIpMenuItem.Header?.ToString());
+            Button openInventoryButton = (Button)window.FindName("OpenSnapshotButton");
+            Equal(window.ViewModel.OpenSnapshotCommand, openInventoryButton.Command);
+            Equal("Open JSON inventory", AutomationProperties.GetName(openInventoryButton));
             Equal("en-US", new UiSettingsService(settingsPath).Load().Language);
             Equal($"Version {expectedVersion}", aboutWindow.VersionLabel);
             Equal("About Local Network Scanner", aboutWindow.Title);
@@ -5505,6 +5702,25 @@ static Task RunOnSta(Action action)
     thread.Start();
     return completion.Task;
 }
+
+static Task RunOnStaAsync(Func<Task> action) => RunOnSta(() =>
+{
+    System.Windows.Threading.Dispatcher dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+    System.Windows.Threading.DispatcherFrame frame = new();
+    Task operation = dispatcher.InvokeAsync(async () =>
+    {
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            frame.Continue = false;
+        }
+    }).Task.Unwrap();
+    System.Windows.Threading.Dispatcher.PushFrame(frame);
+    operation.GetAwaiter().GetResult();
+});
 
 static LocalNetworkInterface CreateInterface() => new()
 {
@@ -5918,6 +6134,20 @@ static async Task<TException> ThrowsAsync<TException>(Func<Task> action)
     }
 
     throw new InvalidOperationException($"Era esperada a exceção {typeof(TException).Name}.");
+}
+
+internal sealed class TemporaryTestFile(string fileName) : IDisposable
+{
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("LocalNetworkScanner.Tests-");
+    public string Path => System.IO.Path.Combine(_directory.FullName, fileName);
+    public void Dispose() => _directory.Delete(recursive: true);
+}
+
+internal sealed class CsvTestDialogs : UserDialogService
+{
+    public Func<string, string?> PickPath { get; set; } = _ => null;
+
+    public override string? ChooseExportPath(string title, string defaultFileName, string filter) => PickPath(title);
 }
 
 internal sealed class StubHttpMessageHandler : HttpMessageHandler

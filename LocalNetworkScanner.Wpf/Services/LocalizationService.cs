@@ -28,6 +28,29 @@ public static class LocalizationService
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Sobre o Local Network Scanner"] = "About Local Network Scanner",
+            ["Abrir inventário JSON"] = "Open JSON inventory",
+            ["Abrir inventário JSON (Ctrl+O)"] = "Open JSON inventory (Ctrl+O)",
+            ["Inventário JSON (*.json)|*.json"] = "JSON inventory (*.json)|*.json",
+            ["Consulta os dispositivos e o mapa de um scan guardado sem contactar a rede."] = "View the devices and map from a saved scan without contacting the network.",
+            ["Inventário offline · só de leitura"] = "Offline inventory · read-only",
+            ["Voltar ao modo de scan"] = "Return to scan mode",
+            ["Fecha o inventário guardado sem iniciar um novo scan."] = "Close the saved inventory without starting a new scan.",
+            ["A ler o inventário JSON…"] = "Reading the JSON inventory…",
+            ["Cancelar leitura"] = "Cancel reading",
+            ["Abrir o inventário substitui a lista atual e as alterações por guardar. Continuar sem guardar?"] = "Opening the inventory replaces the current list and its unsaved changes. Continue without saving?",
+            ["Não foi possível abrir o inventário"] = "Could not open the inventory",
+            ["Escolhe uma cópia do inventário num disco local, sem ligações simbólicas nem caminhos de rede."] = "Choose a copy of the inventory on a local disk, without symbolic links or network paths.",
+            ["O ficheiro está vazio ou excede 32 MiB. Escolhe um inventário mais pequeno."] = "The file is empty or larger than 32 MiB. Choose a non-empty inventory within the limit.",
+            ["Escolhe um inventário JSON exportado com schema 8. Os relatórios de suporte não contêm a lista de dispositivos."] = "Choose a JSON inventory exported with schema 8. Support reports do not contain a device list.",
+            ["O inventário está incompleto, contém dados incompatíveis ou excede os limites de leitura."] = "The inventory is incomplete, contains incompatible data, or exceeds the import limits.",
+            ["Não foi possível ler o ficheiro. Confirma que existe num disco local e que tens permissão para o ler."] = "Could not read the file. Make sure it exists on a local disk and you have permission to read it.",
+            ["Conclui a operação atual e guarda as alterações antes de abrir um inventário."] = "Finish the current operation and save your changes before opening an inventory.",
+            ["Inventário offline"] = "Offline inventory",
+            ["Resultado parcial"] = "Partial result",
+            ["Inventário aberto em modo de leitura. Não foi iniciada uma pesquisa de rede."] = "Inventory opened read-only. No network scan was started.",
+            ["Inventário fechado. Pronto para um novo scan."] = "Inventory closed. Ready for a new scan.",
+            ["Inventário guardado sem dispositivos"] = "Saved inventory contains no devices",
+            ["O ficheiro não contém dispositivos. Não foi iniciada uma pesquisa de rede."] = "There are no devices in this file. No network scan was started.",
             ["Ícone do Local Network Scanner"] = "Local Network Scanner icon",
             ["Windows x64 · ARM64"] = "Windows x64 · ARM64",
             ["INFORMAÇÃO DA APLICAÇÃO"] = "APPLICATION INFORMATION",
@@ -661,6 +684,10 @@ public static class LocalizationService
             ["Existem alterações de dispositivo por guardar"] = "There are unsaved device changes"
             ,
             ["Exportar CSV"] = "Export CSV"
+            ,
+            ["Exportar dispositivos visíveis para CSV, pela ordem da grelha"] = "Export visible devices as CSV, in grid order"
+            ,
+            ["Ficheiro CSV (*.csv)|*.csv|Todos os ficheiros (*.*)|*.*"] = "CSV file (*.csv)|*.csv|All files (*.*)|*.*"
             ,
             ["Exportar JSON"] = "Export JSON"
             ,

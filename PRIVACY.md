@@ -43,6 +43,8 @@ A versão portátil usa a mesma pasta de dados. “Portátil” significa que o 
 
 Snapshots e exportações JSON, CSV, HTML, GraphML ou PNG podem conter informação sensível, incluindo IPs, MACs, hostnames, SSIDs, BSSIDs, fabricantes, modelos, firmware, números de série, portas, serviços e relações de topologia. As exportações só são criadas no caminho escolhido pelo utilizador e não são carregadas automaticamente para nenhum serviço.
 
+Ao abrir um inventário JSON offline, a aplicação lê o ficheiro local escolhido. Não contacta os dispositivos ou URLs guardados nem acrescenta as observações ao histórico da rede atual. O CSV da interface inclui apenas os dispositivos visíveis com os filtros atuais; os campos dessas linhas continuam a conter identificadores.
+
 O relatório de suporte agregado foi desenhado para excluir identificadores de rede, mas deve ser revisto antes de ser partilhado. Não publique inventários, communities SNMP, credenciais ou logs não revistos numa issue pública.
 
 ## Retenção e eliminação

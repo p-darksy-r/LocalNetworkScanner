@@ -17,7 +17,7 @@ using LocalNetworkScanner.Wpf.Services;
 
 namespace LocalNetworkScanner.Wpf.ViewModels;
 
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly NetworkInterfaceService _interfaceService = new();
     private readonly IpRangeService _ipRangeService = new();
@@ -128,13 +128,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         ScanCommand = new AsyncRelayCommand(ScanAsync, CanStartScan, HandleUnexpectedScanException);
         RefreshInterfacesCommand = new AsyncRelayCommand(
-            RefreshInterfacesAsync,
-            () => !IsScanning && !IsLoadingInterfaces,
+            () => RefreshInterfacesAsync(showNoInterfaceDialog: true),
+            () => CanEditScanSettings,
             HandleUnexpectedException);
-        CancelCommand = new RelayCommand(CancelScan, () => IsScanning && !IsCancelling);
+        CancelCommand = new RelayCommand(() =>
+        {
+            if (IsOpeningSnapshot)
+                _snapshotCancellation?.Cancel();
+            else
+                CancelScan();
+        }, () => IsOpeningSnapshot || (IsScanning && !IsCancelling));
         ClearResultsCommand = new RelayCommand(
             ClearResults,
-            () => !IsScanning && !IsSavingDeviceMetadata && Devices.Count > 0);
+            () => AllowLiveActions && !IsScanning && !IsSavingDeviceMetadata && Devices.Count > 0);
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty, () => SearchText.Length > 0);
         ResetFiltersCommand = new RelayCommand(
             ResetFilters,
@@ -143,17 +149,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             DismissOnboarding,
             () => IsOnboardingVisible);
         ResetProfileOverridesCommand = new RelayCommand(ResetProfileOverrides);
-        ExportCsvCommand = new AsyncRelayCommand(ExportCsvAsync, CanExport, HandleUnexpectedException);
-        ExportJsonCommand = new AsyncRelayCommand(ExportJsonAsync, CanExport, HandleUnexpectedException);
+        ExportCsvCommand = new AsyncRelayCommand(
+            ExportCsvAsync, () => CanExport() && VisibleDeviceCount > 0, HandleUnexpectedException);
+        ExportJsonCommand = new AsyncRelayCommand(ExportJsonAsync, () => AllowLiveActions && CanExport(), HandleUnexpectedException);
         ExportHtmlCommand = new AsyncRelayCommand(ExportHtmlAsync, CanExport, HandleUnexpectedException);
         ExportSupportJsonCommand = new AsyncRelayCommand(
             ExportSupportJsonAsync,
             CanExport,
             HandleUnexpectedException);
-        ExportGraphMlCommand = new AsyncRelayCommand(ExportGraphMlAsync, CanExport, HandleUnexpectedException);
+        ExportGraphMlCommand = new AsyncRelayCommand(ExportGraphMlAsync, () => AllowLiveActions && CanExport(), HandleUnexpectedException);
         DeleteHistoryCommand = new AsyncRelayCommand(
             DeleteHistoryAsync,
-            () => !IsScanning && !IsLoadingInterfaces,
+            () => CanEditScanSettings,
             HandleUnexpectedException);
         SaveDeviceMetadataCommand = new AsyncRelayCommand(
             SaveDeviceMetadataAsync,
@@ -161,35 +168,39 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             HandleUnexpectedException);
         WakeOnLanCommand = new AsyncRelayCommand(
             WakeOnLanAsync,
-            () => SelectedDevice?.HasMacAddress == true && SelectedNetworkInterface is not null && !IsScanning,
+            () => AllowLiveActions && SelectedDevice?.HasMacAddress == true && SelectedNetworkInterface is not null && !IsScanning,
             HandleUnexpectedException);
         UpdateOuiDatabaseCommand = new AsyncRelayCommand(
             UpdateOuiDatabaseAsync,
-            () => !IsScanning && !IsLoadingInterfaces,
+            () => CanEditScanSettings,
             HandleUnexpectedException);
         ResetOuiDatabaseCommand = new RelayCommand(
             ResetOuiDatabase,
-            () => !IsScanning &&
-                !IsLoadingInterfaces &&
+            () => CanEditScanSettings &&
                 File.Exists(OuiDatabaseService.DatabasePath));
         CopyIpCommand = new RelayCommand(CopyIp, () => SelectedDevice is not null);
         CopyMacCommand = new RelayCommand(CopyMac, () => SelectedDevice?.HasMacAddress == true);
         OpenWebCommand = new RelayCommand(
             () => RunDesktopAction(_desktopActions.OpenWeb, "Interface Web aberta."),
-            () => SelectedDevice?.CanOpenWeb == true);
+            () => AllowLiveActions && SelectedDevice?.CanOpenWeb == true);
         OpenExplorerCommand = new RelayCommand(
             () => RunDesktopAction(_desktopActions.OpenExplorer, "Explorador aberto para o dispositivo."),
-            () => SelectedDevice?.CanOpenExplorer == true);
+            () => AllowLiveActions && SelectedDevice?.CanOpenExplorer == true);
         PingCommand = new RelayCommand(
             () => RunDesktopAction(_desktopActions.OpenPing, "Janela de ping aberta."),
-            () => SelectedDevice is not null);
+            () => AllowLiveActions && SelectedDevice is not null);
         TracerouteCommand = new RelayCommand(
             () => RunDesktopAction(_desktopActions.OpenTraceroute, "Janela de tracert aberta."),
-            () => SelectedDevice is not null);
+            () => AllowLiveActions && SelectedDevice is not null);
         RemoteDesktopCommand = new RelayCommand(
             () => RunDesktopAction(_desktopActions.OpenRemoteDesktop, "Ligação de Ambiente de Trabalho Remoto iniciada."),
-            () => SelectedDevice?.CanOpenRemoteDesktop == true);
+            () => AllowLiveActions && SelectedDevice?.CanOpenRemoteDesktop == true);
         ToggleThemeCommand = new RelayCommand(ToggleTheme);
+        OpenSnapshotCommand = new AsyncRelayCommand(ChooseSnapshotAsync, CanOpenSnapshot, HandleUnexpectedException);
+        CloseSnapshotCommand = new RelayCommand(CloseSnapshot, () => IsOfflineSnapshot && !IsOpeningSnapshot);
+        WakeOnLanCommand.CanExecuteChanged += OnLiveOperationChanged;
+        DeleteHistoryCommand.CanExecuteChanged += OnLiveOperationChanged;
+        UpdateOuiDatabaseCommand.CanExecuteChanged += OnLiveOperationChanged;
 
         _uiTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -481,6 +492,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
 
             OnPropertyChanged(nameof(CanEditScanSettings));
+            OpenSnapshotCommand.RaiseCanExecuteChanged();
             RefreshInterfacesCommand.RaiseCanExecuteChanged();
             DeleteHistoryCommand.RaiseCanExecuteChanged();
             UpdateOuiDatabaseCommand.RaiseCanExecuteChanged();
@@ -527,6 +539,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
 
             OnPropertyChanged(nameof(CanEditSelectedDeviceMetadata));
+            OpenSnapshotCommand.RaiseCanExecuteChanged();
             SaveDeviceMetadataCommand.RaiseCanExecuteChanged();
             ClearResultsCommand.RaiseCanExecuteChanged();
             RaiseScanCanExecuteChanged();
@@ -717,12 +730,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int VisibleDeviceCount
     {
         get => _visibleDeviceCount;
-        private set => SetProperty(ref _visibleDeviceCount, value);
+        private set
+        {
+            if (!SetProperty(ref _visibleDeviceCount, value))
+                return;
+            OnPropertyChanged(nameof(VisibleCsvExportLabel));
+            ExportCsvCommand.RaiseCanExecuteChanged();
+        }
     }
 
-    public bool CanEditScanSettings => !IsScanning && !IsLoadingInterfaces;
+    public string VisibleCsvExportLabel =>
+        $"{L("Exportar dispositivos visíveis para CSV, pela ordem da grelha")} ({VisibleDeviceCount:N0})";
+
+    public bool CanEditScanSettings => AllowLiveActions && !IsScanning && !IsLoadingInterfaces;
     public bool CanEditSelectedDeviceMetadata =>
-        SelectedDevice is not null && _lastResult is not null && !IsScanning && !IsSavingDeviceMetadata;
+        AllowLiveActions && SelectedDevice is not null && _lastResult is not null && !IsScanning && !IsSavingDeviceMetadata;
     public bool IsNotScanning => !IsScanning;
     public bool HasNoVisibleDevices => Devices.Count > 0 && VisibleDeviceCount == 0;
     public bool IsOnboardingVisible
@@ -733,6 +755,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _isOnboardingVisible, value))
                 return;
 
+            OnPropertyChanged(nameof(ShowOnboardingBanner));
             DismissOnboardingCommand.RaiseCanExecuteChanged();
         }
     }
@@ -741,7 +764,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string ScanConfigurationToggleLabel => IsScanConfigurationExpanded
         ? L("Ocultar configuração")
         : L("Configuração do scan");
-    public string EmptyStateTitle => IsCancelling
+    public string EmptyStateTitle => IsOfflineSnapshot
+        ? L("Inventário guardado sem dispositivos")
+        : IsCancelling
         ? L("A cancelar o scan")
         : IsScanning
             ? L("A procurar dispositivos")
@@ -752,7 +777,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 : _lastResult is not null
                     ? L("Scan concluído sem dispositivos")
                     : L("Ainda não existem resultados");
-    public string EmptyStateDescription => IsCancelling
+    public string EmptyStateDescription => IsOfflineSnapshot
+        ? L("O ficheiro não contém dispositivos. Não foi iniciada uma pesquisa de rede.")
+        : IsCancelling
         ? L("A terminar as operações de rede em curso e a preservar todos os resultados parciais já confirmados.")
         : IsScanning
             ? L("Os dispositivos aparecem aqui à medida que forem confirmados. Podes cancelar sem perder resultados já encontrados.")
@@ -850,7 +877,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
 
         _hasInitialized = true;
-        await RefreshInterfacesAsync();
+        await RefreshInterfacesAsync(showNoInterfaceDialog: false);
     }
 
     public void SaveSettings()
@@ -896,6 +923,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _snapshotCancellation?.Cancel();
         LocalizationService.LanguageChanged -= OnLanguageChanged;
         _uiTimer.Stop();
         _uiTimer.Tick -= OnUiTimerTick;
@@ -1011,6 +1039,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeButtonAutomationName));
         OnPropertyChanged(nameof(ThemeButtonHelpText));
         OnPropertyChanged(nameof(ScanConfigurationToggleLabel));
+        OnPropertyChanged(nameof(OfflineSnapshotSummary));
         OnPropertyChanged(nameof(SelectedInterfaceSummary));
         OnPropertyChanged(nameof(SelectedInterfaceVlan));
         OnPropertyChanged(nameof(StatusMessage));
@@ -1020,6 +1049,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EmptyStateDescription));
         OnPropertyChanged(nameof(InputValidationMessage));
         OnPropertyChanged(nameof(DiagnosticSummary));
+        OnPropertyChanged(nameof(VisibleCsvExportLabel));
         OnPropertyChanged(nameof(CustomOverridesStatus));
         OnPropertyChanged(nameof(CustomSettingsExplanation));
         RefreshFilter();
@@ -1055,9 +1085,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CustomSettingsExplanation));
     }
 
-    private async Task RefreshInterfacesAsync()
+    private async Task RefreshInterfacesAsync(bool showNoInterfaceDialog)
     {
-        if (IsScanning)
+        if (!CanEditScanSettings)
             return;
 
         IsLoadingInterfaces = true;
@@ -1104,7 +1134,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SelectedNetworkInterface is null)
             {
                 NetworkCidr = string.Empty;
-                PresentDiagnostic("Sem rede ativa", DiagnosticCatalog.NoActiveInterface());
+                PresentDiagnostic("Sem rede ativa", DiagnosticCatalog.NoActiveInterface(), showNoInterfaceDialog);
                 return;
             }
 
@@ -1146,6 +1176,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private async Task ScanAsync()
     {
+        if (!AllowLiveActions)
+            return;
+
         if (Devices.Any(device => device.IsMetadataDirty) &&
             !_dialogs.Confirm(
                 "Alterações por guardar",
@@ -1720,7 +1753,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         for (int index = 0; index < finalRows.Count; index++)
         {
             DeviceRowViewModel row = finalRows[index];
-            if (index < Devices.Count && ReferenceEquals(Devices[index], row))
+            if (index == Devices.Count)
+            {
+                Devices.Add(row);
+                continue;
+            }
+            if (ReferenceEquals(Devices[index], row))
                 continue;
 
             int existingIndex = Devices.IndexOf(row);
@@ -1801,7 +1839,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ClearResults()
     {
-        if (IsScanning)
+        if (!AllowLiveActions || IsScanning)
             return;
 
         bool hasUnsavedMetadata = Devices.Any(device => device.IsMetadataDirty);
@@ -1886,16 +1924,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (result is null)
             return;
 
+        NetworkDevice[] visible = DevicesView.Cast<DeviceRowViewModel>().Select(row => row.Device).ToArray();
+        if (visible.Length == 0)
+            return;
+
         string? path = _dialogs.ChooseExportPath(
-            "Exportar relatório CSV",
+            VisibleCsvExportLabel,
             BuildExportFileName("csv"),
-            "Ficheiro CSV (*.csv)|*.csv|Todos os ficheiros (*.*)|*.*");
+            L("Ficheiro CSV (*.csv)|*.csv|Todos os ficheiros (*.*)|*.*"));
         if (path is null)
             return;
 
         try
         {
-            await _export.ExportCsvAsync(result, path);
+            await _export.ExportDevicesCsvAsync(visible, result.IsPartial, path);
             StatusMessage = $"Relatório CSV guardado em {path}.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -2087,6 +2129,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ResetOuiDatabase()
     {
+        if (!AllowLiveActions)
+            return;
+
         if (!_dialogs.Confirm(
                 "Repor base IEEE incorporada",
                 "Remover a atualização local e voltar a usar apenas a snapshot incorporada nesta versão?"))
@@ -2162,7 +2207,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void RunDesktopAction(Action<NetworkDevice> action, string successMessage)
     {
-        if (SelectedDevice is null)
+        if (!AllowLiveActions || SelectedDevice is null)
             return;
 
         try
@@ -2262,6 +2307,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     private bool CanStartScan() =>
+        AllowLiveActions &&
         !IsScanning &&
         !IsSavingDeviceMetadata &&
         !IsLoadingInterfaces &&
@@ -2269,7 +2315,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectedNetworkInterface is not null &&
         !string.IsNullOrWhiteSpace(NetworkCidr);
 
-    private bool CanExport() => _lastResult is not null && !IsScanning;
+    private bool CanExport() => _lastResult is not null && !IsScanning && !IsOpeningSnapshot;
 
     private string BuildExportFileName(string extension)
     {
@@ -2294,6 +2340,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void RaiseAllCanExecuteChanged()
     {
+        OpenSnapshotCommand.RaiseCanExecuteChanged();
+        CloseSnapshotCommand.RaiseCanExecuteChanged();
         ScanCommand.RaiseCanExecuteChanged();
         RefreshInterfacesCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
@@ -2342,7 +2390,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasWarnings));
     }
 
-    private void PresentDiagnostic(string title, ScanDiagnostic diagnostic)
+    private void PresentDiagnostic(string title, ScanDiagnostic diagnostic, bool showDialog = true)
     {
         bool alreadyPresent = Diagnostics.Any(item =>
             item.Code.Equals(diagnostic.Code, StringComparison.Ordinal) &&
@@ -2353,7 +2401,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasDiagnostics));
         OnPropertyChanged(nameof(DiagnosticSummary));
         StatusMessage = $"[{diagnostic.Code}] {DiagnosticLocalizationService.GetText(diagnostic).Message}";
-        _dialogs.ShowDiagnostic(title, diagnostic);
+        if (showDialog)
+            _dialogs.ShowDiagnostic(title, diagnostic);
     }
 
     private void HandleUnexpectedException(Exception exception)

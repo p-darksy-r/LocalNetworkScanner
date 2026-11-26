@@ -510,22 +510,32 @@ public sealed class ExportService
         destination.Commit(cancellationToken);
     }
 
-    public async Task ExportCsvAsync(
+    public Task ExportCsvAsync(
         NetworkScanResult result,
         string path,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
+        return ExportDevicesCsvAsync(result.Devices, result.IsPartial, path, cancellationToken);
+    }
+
+    public async Task ExportDevicesCsvAsync(
+        IReadOnlyList<NetworkDevice> orderedDevices,
+        bool isPartial,
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderedDevices);
         cancellationToken.ThrowIfCancellationRequested();
         StringBuilder csv = new();
         csv.AppendLine("Resultado parcial;Favorito;Alias;Notas;IP;Hostname;NetBIOS;Grupo de trabalho;MAC;Evidência MAC;Titular IEEE;Fabricante;Modelo;Nome anunciado;Firmware;Confiança identidade;Fontes identidade;PingMs;Descoberta;Portas;Tipo;SO provável;Protocolos;Risco;Pontuação;Topologia;Infraestrutura;AP Wi-Fi;Sinal Wi-Fi dBm;Histórico");
 
-        foreach (NetworkDevice device in result.Devices)
+        foreach (NetworkDevice device in orderedDevices)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string[] values =
             [
-                result.IsPartial ? "Sim" : "Não",
+                isPartial ? "Sim" : "Não",
                 device.IsFavorite ? "Sim" : "Não",
                 device.Alias ?? string.Empty,
                 device.Notes ?? string.Empty,

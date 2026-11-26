@@ -147,6 +147,14 @@ A exportação GraphML transporta estes atributos para ferramentas externas. Uma
 
 O JSON schema v8 inclui a topologia, os diagnósticos estruturados, o estado TLS triestado, evidências de identidade, endpoints mDNS/DNS-SD, `devices[].macAddressSource` e a snapshot opcional `infrastructure`. CSV e HTML também mostram a proveniência MAC e um resumo de infraestrutura. Consumidores automáticos devem verificar `schemaVersion` e não assumir compatibilidade estrutural com exports de versões anteriores. HTML e GraphML podem incluir diagnósticos relevantes, mas não substituem o contexto completo do JSON.
 
+### Consulta offline de inventários
+
+A janela Windows reabre o JSON de **inventário** de schema 8; não importa CSV, relatórios agregados de suporte nem snapshots internos do histórico. O mapa é o que está no ficheiro. Um equipamento marcado como online estava online **no scan guardado**; a abertura não confirma o seu estado atual. Os endereços e URLs guardados são dados, não instruções para contactar equipamentos.
+
+Para limitar o consumo de memória e o tamanho do mapa, a leitura aceita ficheiros até 32 MiB, 4 096 dispositivos, 8 192 nós e 32 768 ligações. Use uma cópia numa pasta local normal; caminhos UNC, unidades de rede e caminhos que atravessem pontos de reanálise do Windows não são suportados. Um relatório inválido, incompatível ou acima dos limites é recusado, sem apresentar um inventário truncado.
+
+A leitura também limita o detalhe: até 4 096 avisos ou diagnósticos por lista, 8 192 observações de infraestrutura no relatório e, por dispositivo, até 8 192 portas e 1 024 entradas em cada uma das restantes listas de detalhe. A profundidade do JSON está limitada a 24 níveis, com um máximo de 1,5 milhões de elementos sintáticos e de 256 KiB por valor individual.
+
 LLDP descreve aquilo que um equipamento participante anuncia e o switch autorizado expõe. Pode revelar vizinhos de infraestrutura e portas, mas não garante um caminho completo de extremo a extremo: dispositivos finais frequentemente não anunciam LLDP, tabelas podem estar incompletas e equipamentos intermédios não consultados continuam desconhecidos.
 
 ## Descoberta multicast

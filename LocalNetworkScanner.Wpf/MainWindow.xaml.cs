@@ -146,6 +146,9 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.TopologyMap) && !ViewModel.HasTopologyMap)
+            _topologyWindow?.Close();
+
         if (e.PropertyName == nameof(MainViewModel.SelectedDevice) &&
             DevicesDataGrid.Resources["DeviceActionsMenu"] is ContextMenu
             { IsOpen: true, PlacementTarget: DataGridRow target } menu &&
@@ -181,6 +184,13 @@ public partial class MainWindow : Window
         {
             SearchTextBox.Focus();
             SearchTextBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (modifiers == ModifierKeys.Control && key == Key.O && ViewModel.OpenSnapshotCommand.CanExecute(null))
+        {
+            ViewModel.OpenSnapshotCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -222,6 +232,13 @@ public partial class MainWindow : Window
 
         if (modifiers != ModifierKeys.None || key != Key.Escape)
             return;
+
+        if (ViewModel.IsOpeningSnapshot)
+        {
+            ViewModel.CancelCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
 
         if (SearchTextBox.IsKeyboardFocusWithin)
         {

@@ -8,9 +8,24 @@ using LocalNetworkScanner.Core.Models;
 
 namespace LocalNetworkScanner.Wpf.Services;
 
-public sealed class UserDialogService
+public class UserDialogService
 {
-    public string? ChooseExportPath(string title, string defaultFileName, string filter)
+    public virtual string? ChooseSnapshotPath()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = L("Abrir inventário JSON"),
+            Filter = L("Inventário JSON (*.json)|*.json"),
+            CheckFileExists = false,
+            CheckPathExists = false,
+            DereferenceLinks = false,
+            Multiselect = false,
+            AddToRecent = false
+        };
+        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+    }
+
+    public virtual string? ChooseExportPath(string title, string defaultFileName, string filter)
     {
         SaveFileDialog dialog = new()
         {

@@ -79,6 +79,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -95,7 +96,17 @@
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <WrapPanel HorizontalAlignment="Right">
+                    <Button x:Name="OpenSnapshotButton"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource IconButtonStyle}"
+                            Command="{Binding OpenSnapshotCommand}"
+                            ToolTip="Abrir inventário JSON (Ctrl+O)"
+                            AutomationProperties.Name="Abrir inventário JSON"
+                            AutomationProperties.HelpText="Consulta os dispositivos e o mapa de um scan guardado sem contactar a rede.">
+                        <TextBlock Style="{StaticResource IconGlyphStyle}" Text="&#xE8E5;" />
+                    </Button>
                     <ToggleButton x:Name="ScanConfigurationToggle"
+                                  IsEnabled="{Binding AllowLiveActions}"
                                   IsChecked="{Binding IsScanConfigurationExpanded, Mode=TwoWay}"
                                   Content="{Binding ScanConfigurationToggleLabel}"
                                   AutomationProperties.Name="Mostrar ou ocultar configuração do scan"
@@ -146,7 +157,7 @@
                     BorderBrush="{DynamicResource AccentBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
-                    Visibility="{Binding IsOnboardingVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    Visibility="{Binding ShowOnboardingBanner, Converter={StaticResource BooleanToVisibilityConverter}}"
                     AutomationProperties.Name="Introdução à utilização responsável"
                     AutomationProperties.HelpText="Explica o âmbito autorizado do scan, o tráfego de rede e a ausência de telemetria.">
                 <Grid>
@@ -179,6 +190,32 @@
                             AutomationProperties.HelpText="Oculta esta introdução nos próximos arranques." />
                 </Grid>
             </Border>
+            <Border x:Name="OfflineSnapshotBanner"
+                    Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Padding="13,9"
+                    Background="{DynamicResource SurfaceMutedBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                    BorderThickness="1" CornerRadius="8"
+                    Visibility="{Binding IsOfflineSnapshot, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <DockPanel>
+                    <Button x:Name="CloseSnapshotButton" DockPanel.Dock="Right" Margin="12,0,0,0"
+                            VerticalAlignment="Center" Style="{StaticResource CompactButtonStyle}"
+                            Command="{Binding CloseSnapshotCommand}" Content="Voltar ao modo de scan"
+                            AutomationProperties.HelpText="Fecha o inventário guardado sem iniciar um novo scan." />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock FontWeight="SemiBold" Text="Inventário offline · só de leitura" />
+                        <TextBlock Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                   Text="{Binding OfflineSnapshotSummary}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Right" Orientation="Horizontal"
+                        Background="{DynamicResource SurfaceBrush}"
+                        Visibility="{Binding IsOpeningSnapshot, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock VerticalAlignment="Center" Margin="8,0" Text="A ler o inventário JSON…" />
+                <Button Style="{StaticResource IconButtonStyle}" Command="{Binding CancelCommand}"
+                        ToolTip="Cancelar leitura" AutomationProperties.Name="Cancelar leitura">
+                    <TextBlock Style="{StaticResource IconGlyphStyle}" Text="&#xE711;" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <ScrollViewer x:Name="ScanConfigurationPanel"
@@ -874,9 +911,10 @@
                             <Button Margin="4,0"
                                     Style="{StaticResource CompactButtonStyle}"
                                     Command="{Binding ExportCsvCommand}"
-                                    Content="CSV"
-                                    ToolTip="Exportar CSV"
-                                    AutomationProperties.Name="Exportar resultados em CSV" />
+                                    Content="{Binding VisibleDeviceCount, Converter={StaticResource LocalizedFormatConverter}, ConverterParameter=CSV (|)|N0}"
+                                    ToolTip="{Binding VisibleCsvExportLabel}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    AutomationProperties.Name="{Binding VisibleCsvExportLabel}" />
                             <Button Margin="4,0"
                                     Style="{StaticResource CompactButtonStyle}"
                                     Command="{Binding ExportJsonCommand}"

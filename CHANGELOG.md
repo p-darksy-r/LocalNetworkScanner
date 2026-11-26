@@ -6,6 +6,16 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-26
+
+### Added
+
+- Consulta offline do inventário e do mapa guardados em relatórios JSON de schema v8. A vista identifica o resultado como histórico, permite pesquisar e bloqueia ações de rede e a edição de metadados.
+
+### Changed
+
+- Na aplicação Windows, o CSV inclui apenas os dispositivos que passam a pesquisa e o filtro, pela ordem apresentada na grelha. O comando mostra a contagem e fica indisponível quando não há linhas visíveis. O CSV da CLI continua completo.
+
 ## [1.4.4] - 2026-11-26
 
 ### Fixed
