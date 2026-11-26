@@ -171,6 +171,8 @@ public partial class MainWindow : Window
             QueueStatusLiveRegionUpdate();
     }
 
+    private void OnClearSearchClick(object sender, RoutedEventArgs e) => SearchTextBox.Focus();
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         ModifierKeys modifiers = Keyboard.Modifiers;

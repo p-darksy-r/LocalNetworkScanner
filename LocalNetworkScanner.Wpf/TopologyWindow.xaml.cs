@@ -29,7 +29,6 @@ public partial class TopologyWindow : Window
     private bool _hasLoaded;
     private string? _lastSearchQuery;
     private string? _topologySummarySource;
-    private string? _topologySearchStatusSource;
 
     public TopologyWindow(MainViewModel viewModel)
     {
@@ -70,8 +69,7 @@ public partial class TopologyWindow : Window
             return;
 
         ApplyTopologyFilter();
-        if (_topologySearchStatusSource is not null)
-            SetTopologySearchStatus(_topologySearchStatusSource);
+        ResetTopologySearchFeedback();
         AnnounceSelectedTopologyNode();
     }
 
@@ -140,7 +138,7 @@ public partial class TopologyWindow : Window
         }
         else if (e.Key == Key.Home &&
             Keyboard.Modifiers == ModifierKeys.None &&
-            TopologyViews.SelectedIndex == 0)
+            TopologyGraph.IsKeyboardFocusWithin)
         {
             TopologyGraph.FitToView();
             e.Handled = true;
@@ -209,7 +207,7 @@ public partial class TopologyWindow : Window
         if (!IsLoaded || TopologyGraph is null)
             return;
 
-        _lastSearchQuery = null;
+        ResetTopologySearchFeedback();
         ApplyTopologyFilter();
     }
 
@@ -249,6 +247,7 @@ public partial class TopologyWindow : Window
         }
         else if (e.PropertyName == nameof(MainViewModel.TopologyMap))
         {
+            ResetTopologySearchFeedback();
             ApplyTopologyFilter();
         }
     }
@@ -339,7 +338,7 @@ public partial class TopologyWindow : Window
 
         if (e.Key == Key.Enter)
         {
-            LocateTopologyNode();
+            LocateTopologyNode(keepSearchFocus: true);
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
@@ -360,13 +359,19 @@ public partial class TopologyWindow : Window
 
     private void OnFindTopologyNodeClick(object sender, RoutedEventArgs e) => LocateTopologyNode();
 
+    private void OnTopologySearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (TopologySearchStatusText?.Visibility == Visibility.Visible)
+            ResetTopologySearchFeedback();
+    }
+
     private void OnClearTopologySearchClick(object sender, RoutedEventArgs e)
     {
         ClearTopologySearch();
         TopologySearchTextBox.Focus();
     }
 
-    private void LocateTopologyNode()
+    private void LocateTopologyNode(bool keepSearchFocus = false)
     {
         string query = TopologySearchTextBox.Text.Trim();
         if (query.Length == 0)
@@ -384,9 +389,10 @@ public partial class TopologyWindow : Window
         }
 
         TopologyFilterMode filterMode = GetSelectedFilterMode();
+        DeviceSearchQuery search = new(query);
         NetworkMapNode[] matches = NetworkTopologyControl
             .GetVisibleNodes(map, filterMode, out _)
-            .Where(node => NodeMatchesSearch(node, query))
+            .Where(node => NodeMatchesSearch(node, search))
             .OrderBy(node => NodeLayer(node))
             .ThenBy(node => node.Label, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
@@ -410,7 +416,9 @@ public partial class TopologyWindow : Window
         _lastSearchQuery = query;
         _viewModel.SelectedTopologyNode = match;
         TopologyViews.SelectedIndex = 0;
-        TopologyGraph.CenterOnNode(match.Id, focusKeyboard: true);
+        TopologyGraph.CenterOnNode(match.Id, focusKeyboard: !keepSearchFocus);
+        if (keepSearchFocus)
+            TopologySearchTextBox.Focus();
 
         string address = match.IpAddress is null ? string.Empty : $" · {match.IpAddress}";
         SetTopologySearchStatus(
@@ -421,14 +429,18 @@ public partial class TopologyWindow : Window
     private void ClearTopologySearch()
     {
         TopologySearchTextBox.Clear();
+        ResetTopologySearchFeedback();
+    }
+
+    private void ResetTopologySearchFeedback()
+    {
         _lastSearchQuery = null;
         TopologySearchStatusText.Text = string.Empty;
         AutomationProperties.SetName(TopologySearchStatusText, L("Estado da pesquisa na topologia"));
-        _topologySearchStatusSource = null;
         TopologySearchStatusText.Visibility = Visibility.Collapsed;
     }
 
-    private static bool NodeMatchesSearch(NetworkMapNode node, string query)
+    private static bool NodeMatchesSearch(NetworkMapNode node, DeviceSearchQuery query)
     {
         string searchable = string.Join(
             ' ',
@@ -440,8 +452,7 @@ public partial class TopologyWindow : Window
             node.VlanId?.ToString(CultureInfo.InvariantCulture),
             node.RiskLevel,
             NodeKindText(node));
-        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .All(token => searchable.Contains(token, StringComparison.CurrentCultureIgnoreCase));
+        return query.Matches(searchable, node.MacAddress);
     }
 
     private void SetTopologySummary(string message)
@@ -458,7 +469,6 @@ public partial class TopologyWindow : Window
 
     private void SetTopologySearchStatus(string message)
     {
-        _topologySearchStatusSource = message;
         string localized = L(message);
         TopologySearchStatusText.Text = localized;
         TopologySearchStatusText.Visibility = Visibility.Visible;

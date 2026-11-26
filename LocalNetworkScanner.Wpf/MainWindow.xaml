@@ -833,11 +833,13 @@
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            IsHitTestVisible="False"
                                            Text="&#xE721;" />
-                                <Button Margin="0,0,2,0"
+                                <Button x:Name="ClearSearchButton"
+                                        Margin="0,0,2,0"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource IconButtonStyle}"
                                         Command="{Binding ClearSearchCommand}"
+                                        Click="OnClearSearchClick"
                                         ToolTip="Limpar pesquisa"
                                         ToolTipService.ShowOnDisabled="True"
                                         AutomationProperties.Name="Limpar pesquisa"
@@ -1544,7 +1546,7 @@
                                             <GridView ColumnHeaderContainerStyle="{StaticResource ThemedGridViewColumnHeaderStyle}">
                                                 <GridViewColumn Width="58" Header="Porta" DisplayMemberBinding="{Binding Port}" />
                                                 <GridViewColumn Width="62" Header="Proto." DisplayMemberBinding="{Binding Protocol}" />
-                                                <GridViewColumn Width="112" Header="Serviço" DisplayMemberBinding="{Binding ServiceName, Converter={StaticResource LocalizedFormatConverter}}" />
+                                                <GridViewColumn Width="112" Header="Serviço" DisplayMemberBinding="{Binding ServiceName, Converter={StaticResource LocalizedExactConverter}}" />
                                                 <GridViewColumn Width="190" Header="TLS" DisplayMemberBinding="{Binding TlsStatusDisplay, Converter={StaticResource LocalizedFormatConverter}}" />
                                             </GridView>
                                         </ListView.View>

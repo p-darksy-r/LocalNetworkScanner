@@ -172,6 +172,7 @@
                          Grid.ColumnSpan="2"
                          MinWidth="140"
                          Margin="9,10,0,0"
+                         TextChanged="OnTopologySearchTextChanged"
                          PreviewKeyDown="OnTopologySearchKeyDown"
                          AutomationProperties.Name="Localizar nó na topologia"
                          AutomationProperties.HelpText="Escreve parte do nome, IP, MAC, tipo ou fabricante e prime Enter. Repete Enter ou usa F3 para percorrer as correspondências." />

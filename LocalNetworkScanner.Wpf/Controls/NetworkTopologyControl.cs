@@ -1,6 +1,5 @@
 // Copyright (c) 2026 p-darksy-r and Local Network Scanner. Licensed under the MIT License.
 
-using System.IO;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
@@ -11,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using LocalNetworkScanner.Core.Models;
+using LocalNetworkScanner.Core.Services;
 using LocalNetworkScanner.Wpf.Services;
 
 namespace LocalNetworkScanner.Wpf.Controls;
@@ -321,8 +321,7 @@ public sealed class NetworkTopologyControl : Grid
 
         PngBitmapEncoder encoder = new();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using FileStream stream = File.Create(path);
-        encoder.Save(stream);
+        ExportService.WriteFileAtomically(path, encoder.Save);
     }
 
     private static void OnMapChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e) =>

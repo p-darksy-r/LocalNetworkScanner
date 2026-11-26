@@ -62,6 +62,15 @@ public sealed class RiskToForegroundConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+public sealed class LocalizedExactConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        LocalizationService.TranslateExact(value as string);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 /// <summary>
 /// Formats a bound value while keeping the surrounding UI text localizable.
 /// Parameter syntax is <c>prefix|suffix|format</c>; the last two parts are optional.

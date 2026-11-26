@@ -1468,6 +1468,43 @@ List<(string Name, Func<Task> Run)> tests =
         finish([router, printer]);
         Equal<DeviceRowViewModel?>(null, model.SelectedDevice);
 
+        model.SearchText = "ATELIER-SPOOL 192.0.2.12";
+        router.Ports = [new PortScanResult { Port = 49_001, ServiceName = "atelier-spooler" }];
+        printer.Ports = [new PortScanResult { Port = 49_001, ServiceName = "generic" }];
+        Report(router);
+        Report(printer);
+        flush();
+        Equal(0, model.VisibleDeviceCount);
+        printer.Ports[0].ServiceName = "atelier-spooler";
+        Report(printer);
+        flush();
+        Equal(printer, model.DevicesView.Cast<DeviceRowViewModel>().Single().Device);
+        printer.Ports[0].ServiceName = "generic";
+        Report(printer);
+        flush();
+        Equal(0, model.VisibleDeviceCount);
+
+        string previousLanguage = LocalizationService.CurrentTag;
+        try
+        {
+            LocalizationService.SetLanguage("en-US", notify: false);
+            printer.Manufacturer = printer.MacAssignee = printer.Model = "Acme";
+            Report(printer);
+            flush();
+            model.SearchText = "unknown 192.0.2.12";
+            Equal(0, model.VisibleDeviceCount);
+            printer.Ports[0].ServiceName = "desconhecido";
+            Report(printer);
+            flush();
+            Equal(printer, model.DevicesView.Cast<DeviceRowViewModel>().Single().Device);
+            model.SearchText = "desconhecido 192.0.2.12";
+            Equal(printer, model.DevicesView.Cast<DeviceRowViewModel>().Single().Device);
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(previousLanguage, notify: false);
+        }
+
         model.SearchText = string.Empty;
         model.SelectedFilter = model.Filters.Single(filter => filter.Key == "high");
         printer.RiskLevel = "Alto";
@@ -4354,7 +4391,7 @@ List<(string Name, Func<Task> Run)> tests =
                 Directory.Delete(directory, recursive: true);
         }
     }),
-    ("Cancelled exports preserve an existing destination", async () =>
+    ("Failed and cancelled exports preserve an existing destination", async () =>
     {
         string directory = Path.Combine(
             Path.GetTempPath(),
@@ -4391,6 +4428,19 @@ List<(string Name, Func<Task> Run)> tests =
                         $".{Path.GetFileName(path)}.tmp-*",
                         SearchOption.TopDirectoryOnly).Length);
             }
+
+            string imagePath = Path.Combine(directory, "topology.png");
+            await File.WriteAllTextAsync(imagePath, sentinel);
+            Throws<IOException>(() => ExportService.WriteFileAtomically(imagePath, stream =>
+            {
+                stream.WriteByte(0x89);
+                throw new IOException("Simulated failure while encoding the topology image.");
+            }));
+            Equal(sentinel, await File.ReadAllTextAsync(imagePath));
+            Equal(0, Directory.GetFiles(directory, ".topology.png.tmp-*").Length);
+            ExportService.WriteFileAtomically(imagePath, stream => stream.Write("complete"u8));
+            Equal("complete", await File.ReadAllTextAsync(imagePath));
+            Equal(0, Directory.GetFiles(directory, ".topology.png.tmp-*").Length);
 
             string interruptedPath = Path.Combine(directory, "interrupted.json");
             await File.WriteAllTextAsync(interruptedPath, sentinel);
@@ -4615,6 +4665,10 @@ List<(string Name, Func<Task> Run)> tests =
             NotNull(selectedDeviceRiskBadge);
             NotNull(selectedDeviceRiskText);
             NotNull(scanProfileScopeExplanation);
+            Button clearSearchButton = (Button)window.FindName("ClearSearchButton");
+            Equal(window.ViewModel.ClearSearchCommand, clearSearchButton.Command);
+            True(clearSearchButton.Focusable && clearSearchButton.IsTabStop,
+                "O botão para limpar a pesquisa deve permanecer acessível por teclado.");
             Equal("Abrir informação sobre a aplicação", AutomationProperties.GetName(aboutButton));
             Equal("Sair da aplicação", AutomationProperties.GetName(exitButton));
             Equal("Mudar para o tema escuro", AutomationProperties.GetName(themeToggleButton));
@@ -5308,15 +5362,36 @@ List<(string Name, Func<Task> Run)> tests =
             True(
                 topologySearchStatusText.Text.Contains("Match", StringComparison.Ordinal),
                 "A pesquisa deve anunciar a correspondência localizada.");
+            NetworkMapNode printerNode = map.Nodes.Single(node => Equals(node.IpAddress, result.Devices[0].IpAddress));
+            string[] equivalentMacs = ["02:AB:CD:34:56:78", "02-AB-CD-34-56-78", "02AB.CD34.5678", "02abcd345678"];
+            foreach (string mac in equivalentMacs)
+            {
+                topologySearchTextBox.Text = $"{mac}\t{printerNode.IpAddress}";
+                Equal(Visibility.Collapsed, topologySearchStatusText.Visibility);
+                findTopologyNodeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Equal(printerNode.Id, window.ViewModel.SelectedTopologyNode?.Id);
+                True(topologySearchStatusText.Text.StartsWith("Match", StringComparison.Ordinal),
+                    "O mapa deve encontrar todos os formatos de MAC em combinação com o IP.");
+            }
+            topologySearchTextBox.Text = $"02abcd345679 {printerNode.IpAddress}";
+            findTopologyNodeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            True(topologySearchStatusText.Text.StartsWith("No visible node", StringComparison.Ordinal),
+                "Um IP correto não deve compensar um MAC diferente.");
             clearTopologySearchButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Equal(string.Empty, topologySearchTextBox.Text);
             Equal(Visibility.Collapsed, topologySearchStatusText.Visibility);
 
             Equal("en-US", LocalizationService.CurrentTag);
 
+            topologySearchTextBox.Text = searchableNode.IpAddress.ToString();
+            findTopologyNodeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Equal(searchableNode.Id, window.ViewModel.SelectedTopologyNode?.Id);
             topologyFilterComboBox!.SelectedIndex = 3;
             topologyWindow.UpdateLayout();
+            Equal(searchableNode.IpAddress.ToString(), topologySearchTextBox.Text);
+            Equal(string.Empty, topologySearchStatusText.Text);
+            Equal(Visibility.Collapsed, topologySearchStatusText.Visibility);
+            Equal("Topology search status", AutomationProperties.GetName(topologySearchStatusText));
             Equal(null, window.ViewModel.SelectedTopologyNode);
             Equal(null, optionalTopology.SelectedNode);
             Equal(null, topologyNodesTable!.SelectedItem);

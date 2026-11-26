@@ -49,7 +49,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private DateTimeOffset _scanStartedAt;
     private string _networkCidr = string.Empty;
     private string _searchText = string.Empty;
-    private (string Text, string? NormalizedMac)[] _searchTerms = [];
+    private DeviceSearchQuery _searchQuery = new(string.Empty);
     private string _customPorts = string.Empty;
     private string _statusMessage = "A preparar a aplicação...";
     private string _vendorDatabaseStatus = BuildVendorDatabaseStatus();
@@ -381,9 +381,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _searchText, value ?? string.Empty))
                 return;
 
-            _searchTerms = _searchText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                .Select(term => (term, MacAddressService.TryNormalizeDeviceAddress(term, out string mac) ? mac : null))
-                .ToArray();
+            _searchQuery = new DeviceSearchQuery(_searchText);
             RefreshFilter();
             ClearSearchCommand.RaiseCanExecuteChanged();
             ResetFiltersCommand.RaiseCanExecuteChanged();
@@ -1671,7 +1669,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_pendingDeviceUpdates.Count == 0)
             return;
 
-        bool hasFilter = _searchTerms.Length > 0 || SelectedFilter.Key != "all";
+        bool hasFilter = !_searchQuery.IsEmpty || SelectedFilter.Key != "all";
         bool refreshView = false;
         foreach ((string ipAddress, NetworkDevice device) in _pendingDeviceUpdates)
         {
@@ -2197,7 +2195,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (!categoryMatches)
             return false;
 
-        if (_searchTerms.Length == 0)
+        if (_searchQuery.IsEmpty)
             return true;
 
         string searchable = string.Join(
@@ -2229,17 +2227,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             device.Notes,
             device.NetBiosName,
             device.Workgroup);
-        foreach ((string text, string? normalizedMac) in _searchTerms)
-        {
-            if (searchable.Contains(text, StringComparison.CurrentCultureIgnoreCase))
-                continue;
+        return _searchQuery.Matches(searchable, device.Device.MacAddress, MatchesService);
 
-            if (normalizedMac is null ||
-                !MacAddressService.TryNormalizeDeviceAddress(device.Device.MacAddress, out string deviceMac) ||
-                !string.Equals(normalizedMac, deviceMac, StringComparison.Ordinal))
-                return false;
+        bool MatchesService(string term)
+        {
+            const StringComparison comparison = StringComparison.CurrentCultureIgnoreCase;
+            return device.Ports.Any(port =>
+                !string.IsNullOrEmpty(port.ServiceName) &&
+                (port.ServiceName.Contains(term, comparison) ||
+                 LocalizationService.TranslateExact(port.ServiceName).Contains(term, comparison)));
         }
-        return true;
     }
 
     private void RefreshFilter()

@@ -14,6 +14,20 @@ public sealed class ExportService
 {
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
+    /// <summary>Completes and closes a streamed export before replacing the destination.</summary>
+    public static void WriteFileAtomically(string path, Action<Stream> write)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(write);
+
+        using AtomicExportDestination destination = new(path, CancellationToken.None);
+        using (FileStream output = new(destination.TemporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            write(output);
+        }
+        destination.Commit(CancellationToken.None);
+    }
+
     /// <summary>
     /// Cria um relatório de suporte concebido para partilha: inclui apenas estado
     /// agregado e códigos de diagnóstico, nunca nomes, endereços ou notas da rede.

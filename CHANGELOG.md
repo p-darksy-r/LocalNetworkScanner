@@ -6,6 +6,14 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-11-26
+
+### Fixed
+
+- A pesquisa do inventário encontra o nome do serviço apresentado no painel **Serviços**, incluindo quando esse nome chega durante o scan. O botão de limpar devolve o foco à pesquisa.
+- A topologia aceita os mesmos formatos de MAC e combinações de termos que o inventário. Alterar o texto ou o filtro remove o aviso de correspondência anterior. Na caixa de pesquisa, `Enter` percorre as correspondências e `Home` move o cursor para o início.
+- A exportação PNG só substitui a imagem anterior depois de gravar a nova com sucesso.
+
 ## [1.4.3] - 2026-11-20
 
 ### Fixed

@@ -48,6 +48,7 @@
         <infra:RiskToBrushConverter x:Key="RiskToBrushConverter" />
         <infra:RiskToForegroundConverter x:Key="RiskToForegroundConverter" />
         <infra:LocalizedFormatConverter x:Key="LocalizedFormatConverter" />
+        <infra:LocalizedExactConverter x:Key="LocalizedExactConverter" />
 
         <Style x:Key="RiskSurfaceStyle" TargetType="{x:Type Border}">
             <Setter Property="Background" Value="{DynamicResource RiskLowBrush}" />

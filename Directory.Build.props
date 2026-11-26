@@ -2,11 +2,11 @@
 
 <Project>
   <PropertyGroup>
-    <Version>1.4.3</Version>
-    <VersionPrefix>1.4.3</VersionPrefix>
-    <AssemblyVersion>1.4.3.0</AssemblyVersion>
-    <FileVersion>1.4.3.0</FileVersion>
-    <InformationalVersion>1.4.3</InformationalVersion>
+    <Version>1.4.4</Version>
+    <VersionPrefix>1.4.4</VersionPrefix>
+    <AssemblyVersion>1.4.4.0</AssemblyVersion>
+    <FileVersion>1.4.4.0</FileVersion>
+    <InformationalVersion>1.4.4</InformationalVersion>
 
     <Title>Local Network Scanner</Title>
     <Product>Local Network Scanner</Product>
