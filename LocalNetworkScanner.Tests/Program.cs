@@ -432,12 +432,6 @@ List<(string Name, Func<Task> Run)> tests =
             "LocalNetworkScanner.Wpf",
             "MainWindow.xaml.cs"));
         string compact = string.Concat(source.Where(character => !char.IsWhiteSpace(character)));
-        string viewModelSource = File.ReadAllText(FindRepositoryFile(
-            "LocalNetworkScanner.Wpf",
-            "ViewModels",
-            "MainViewModel.cs"));
-        string compactViewModel = string.Concat(
-            viewModelSource.Where(character => !char.IsWhiteSpace(character)));
         int onClosing = compact.IndexOf("privatevoidOnClosing(", StringComparison.Ordinal);
         int savingGuard = compact.IndexOf(
             "if(!_isFatalShutdown&&ViewModel.IsSavingDeviceMetadata)",
@@ -477,14 +471,28 @@ List<(string Name, Func<Task> Run)> tests =
             "PrepareForFatalShutdown deve marcar a terminação antes de cancelar o scan.");
         True(completeMethod >= 0 && guardedSave > completeMethod,
             "CompleteShutdown só deve persistir definições quando explicitamente autorizado.");
-        True(compactViewModel.Contains(
-                "privateboolCanStartScan()=>!IsScanning&&!IsSavingDeviceMetadata&&",
-                StringComparison.Ordinal),
-            "Um novo scan deve ficar bloqueado enquanto os metadados são gravados.");
-        True(compactViewModel.Contains(
-                "()=>!IsScanning&&!IsSavingDeviceMetadata&&Devices.Count>0",
-                StringComparison.Ordinal),
-            "Limpar resultados deve ficar bloqueado enquanto os metadados são gravados.");
+    })),
+    ("Live commands do not replace results while metadata is being saved", () => RunOnSta(() =>
+    {
+        using TemporaryTestFile settings = new("settings.json");
+        using MainViewModel model = new(new UserDialogService(), new DesktopActionService(),
+            new UiSettingsService(settings.Path));
+        NetworkScanResult result = CreateTopologyExportResult();
+        model.SelectedNetworkInterface = result.NetworkInterface;
+        model.NetworkCidr = result.NetworkInterface.NetworkCidr;
+        model.Devices.Add(new DeviceRowViewModel(result.Devices[0]));
+        PropertyInfo saving = typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsSavingDeviceMetadata))!;
+        CheckGuards(isSaving: false);
+        CheckGuards(isSaving: true);
+        CheckGuards(isSaving: false);
+
+        void CheckGuards(bool isSaving)
+        {
+            saving.SetValue(model, isSaving);
+            Equal(!isSaving, model.ScanCommand.CanExecute(null));
+            Equal(!isSaving, model.ClearResultsCommand.CanExecute(null));
+            Equal(!isSaving, model.OpenSnapshotCommand.CanExecute(null));
+        }
     })),
     ("Installer downgrade guard follows custom local install directories", () => Sync(() =>
     {
