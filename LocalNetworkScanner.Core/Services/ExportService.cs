@@ -10,7 +10,7 @@ using LocalNetworkScanner.Core.Utilities;
 
 namespace LocalNetworkScanner.Core.Services;
 
-public sealed class ExportService
+public sealed partial class ExportService
 {
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
@@ -690,13 +690,15 @@ public sealed class ExportService
 #pragma warning restore CA1305
     }
 
-    private static string EscapeCsv(string value)
+    private static string EscapeCsv(string value) => $"\"{EscapeCsvContent(value, atStartOfCell: true)}\"";
+
+    private static string EscapeCsvContent(string value, bool atStartOfCell)
     {
         // Aspas CSV não impedem fórmulas em Excel/LibreOffice. Hostnames, aliases e
         // banners vêm da rede e são dados não confiáveis, por isso neutralizamos
         // prefixos que uma folha de cálculo pode interpretar como uma fórmula.
-        string safeValue = IsPotentialSpreadsheetFormula(value) ? "'" + value : value;
-        return $"\"{safeValue.Replace("\"", "\"\"")}\"";
+        string safeValue = atStartOfCell && IsPotentialSpreadsheetFormula(value) ? "'" + value : value;
+        return safeValue.Replace("\"", "\"\"");
     }
 
     private static bool IsPotentialSpreadsheetFormula(string value)

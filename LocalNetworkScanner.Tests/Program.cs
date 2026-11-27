@@ -4370,6 +4370,10 @@ List<(string Name, Func<Task> Run)> tests =
     ("Comparison ignores transient observations and normalizes unordered evidence", () => Sync(ScanComparisonTests.StableEvidence)),
     ("Comparison handles empty inputs and cancellation", () => Sync(ScanComparisonTests.EmptyAndCancelled)),
     ("Comparison reports directional field changes from actual v8 inventory files", ScanComparisonTests.JsonRoundTripAsync),
+    ("Comparison CSV round-trips directional fields, presence and untrusted cell text", ComparisonCsvTests.DirectionalFieldsAsync),
+    ("Comparison CSV preserves full set differences beyond the preview limits", ComparisonCsvTests.FullValuesAsync),
+    ("Comparison CSV leaves existing files intact on no changes, cancellation or write failure", ComparisonCsvTests.AtomicOutputAsync),
+    ("Comparison CSV captures the filtered and sorted WPF grid before the save dialog", () => RunOnStaAsync(ComparisonCsvTests.VisibleGridAsync)),
     ("Offline inventory reopens v8 data and the exact saved map", async () =>
     {
         using TemporaryTestFile report = new("inventory.json");
@@ -5642,6 +5646,10 @@ List<(string Name, Func<Task> Run)> tests =
             Equal(comparisonWindow.Model, comparisonWindow.DataContext);
             Equal("Compare JSON inventories", comparisonWindow.Title);
             Equal(false, ((Button)comparisonWindow.FindName("CompareFilesButton")).IsEnabled);
+            Button exportComparisonButton = (Button)comparisonWindow.FindName("ExportComparisonCsvButton");
+            Equal(false, exportComparisonButton.IsEnabled);
+            Equal("CSV (0)", exportComparisonButton.Content);
+            Equal("Export visible differences as CSV, in grid order (0)", AutomationProperties.GetName(exportComparisonButton));
             Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDevicesGrid")).IsReadOnly);
             Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDetailsGrid")).IsReadOnly);
             comparisonWindow.Hide();

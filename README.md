@@ -2,7 +2,7 @@
 
 # Local Network Scanner
 
-[![Source v1.6.0](https://img.shields.io/badge/source-v1.6.0-475569)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.6.0)
+[![Source v1.7.0](https://img.shields.io/badge/source-v1.7.0-475569)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.7.0)
 [![QA v1.4.0](https://img.shields.io/badge/QA-v1.4.0-2563eb)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.4.0)
 ![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e)](https://github.com/p-darksy-r/LocalNetworkScanner/blob/main/LICENSE)
@@ -11,7 +11,7 @@
 
 Scanner de redes locais para Windows com uma UI WPF simples, uma CLI para automação, diagnósticos acionáveis e topologia opcional. O programa separa observações diretas, dados fornecidos pela infraestrutura e inferências, para que um resultado provável nunca seja apresentado como facto confirmado.
 
-> **Estado de distribuição:** o repositório é público, mas todos os binários publicados atualmente continuam sem assinatura Authenticode. A `v1.6.0` é a tag de código-fonte mais recente e não possui GitHub Release nem novos assets; a `v1.4.0` continua a ser a prerelease de QA mais recente, com o título histórico `Private QA (NotSigned)`. Atualmente nenhuma release está marcada como `Latest` e nenhuma deve ser tratada como distribuição de produção.
+> **Estado de distribuição:** o repositório é público, mas todos os binários publicados atualmente continuam sem assinatura Authenticode. A `v1.7.0` é a tag de código-fonte mais recente e não possui GitHub Release nem novos assets; a `v1.4.0` continua a ser a prerelease de QA mais recente, com o título histórico `Private QA (NotSigned)`. Atualmente nenhuma release está marcada como `Latest` e nenhuma deve ser tratada como distribuição de produção.
 >
 > Em 27-08-2026, a SignPath informou por escrito que este projeto seria provavelmente problemático para o programa gratuito SignPath Foundation devido à sua natureza de scanner de rede e enumeração de portas/serviços, recomendando não submeter o estado atual. Isto não é uma rejeição formal nem uma aprovação: não existe integração SignPath, nem release assinada pela Foundation. As funcionalidades de diagnóstico permanecem porque são parte legítima do produto; se no futuro for escolhida a SignPath, a via indicada pela própria resposta é uma subscrição regular com certificado próprio. Consulte a [Code signing policy](CODE_SIGNING_POLICY.md) e o [guia técnico de assinatura](docs/SIGNING.md).
 >
@@ -112,6 +112,17 @@ A comparação mostra diferenças de endereço, nome, fabricante, modelo, firmwa
 Por exemplo, se uma impressora passar de `192.168.1.20` para `192.168.1.45` e mantiver um MAC único, aparece como **alterada**, com os dois IPs. Se o mesmo IP surgir com **dois MACs válidos diferentes**, o IP por si só não une os registos. A comparação indica se a associação foi feita por MAC ou apenas por IP.
 
 «Desapareceu» significa **não observado no segundo ficheiro**, não que o dispositivo esteja desligado. Diferenças no intervalo, no perfil ou na conclusão dos scans também podem explicar ausências e serviços que só aparecem de um lado. A comparação é local e não altera os ficheiros, o scan aberto nem as notas por guardar.
+
+#### Exportar as diferenças visíveis para CSV
+
+Na janela de comparação, escolha um filtro, ordene os dispositivos clicando no cabeçalho de uma coluna e use o botão **CSV (N)**. O número indica quantos dispositivos com diferenças serão exportados, incluindo os que estão fora do ecrã. A ordem é a da grelha. **Sem alteração** nunca entra no CSV, mesmo no filtro **Todos os dispositivos**. Quando não há diferenças visíveis, o botão fica desativado.
+
+O ficheiro usa UTF-8, separador `;` e nomes de colunas estáveis em inglês. Cada linha identifica o dispositivo e o campo (`Field`), com o valor anterior em `Before` e o posterior em `After`:
+
+- **Alterado:** uma linha por campo diferente. Para a impressora do exemplo, as duas células contêm `192.168.1.20` e `192.168.1.45`. Para portas, serviços e nomes mDNS, contêm apenas as entradas removidas e acrescentadas, sem a abreviação da pré-visualização.
+- **Apareceu ou desapareceu:** uma linha `Presence`. O lado em que o dispositivo foi observado contém `Observed`; o outro fica vazio.
+
+Este CSV é um relatório de diferenças, não um inventário completo nem um ficheiro para reabrir na aplicação. Pode conter IPs, MACs e nomes de dispositivos: reveja-o antes de o partilhar.
 
 ### Abrir a build local sem procurar em `bin` ou `artifacts`
 

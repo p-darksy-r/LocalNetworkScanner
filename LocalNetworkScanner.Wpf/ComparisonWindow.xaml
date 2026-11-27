@@ -67,6 +67,12 @@
                 <ComboBoxItem Content="Mudaram" />
                 <ComboBoxItem Content="Sem alteração" />
             </ComboBox>
+            <Button x:Name="ExportComparisonCsvButton" DockPanel.Dock="Right" Margin="0,0,6,0"
+                    Style="{StaticResource CompactButtonStyle}"
+                    Content="{Binding VisibleDifferenceCount, Converter={StaticResource LocalizedFormatConverter}, ConverterParameter=CSV (|)|N0}"
+                    IsEnabled="{Binding CanExportCsv}" Click="OnExportCsvClick"
+                    ToolTip="{Binding ExportCsvLabel}" ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding ExportCsvLabel}" />
             <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
         </DockPanel>
         <DataGrid Grid.Row="2" x:Name="ComparisonDevicesGrid" ItemsSource="{Binding Rows}"
@@ -93,7 +99,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <TextBlock Margin="0,2,0,5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="As listas mostram só diferenças observadas; um serviço em falta não prova que a porta fechou. Os textos longos são abreviados (…)."
+                       Text="Para portas e mDNS, «Antes» mostra o que deixou de ser observado e «Depois» o que passou a ser observado. Uma ausência não prova que a porta fechou. O CSV não abrevia as diferenças."
                        AutomationProperties.HelpText="Valores extensos foram comparados por inteiro, mesmo quando a diferença não cabe na pré-visualização." />
             <DataGrid Grid.Row="1" x:Name="ComparisonDetailsGrid" ItemsSource="{Binding Details}" AutoGenerateColumns="False"
                       IsReadOnly="True" CanUserAddRows="False" AutomationProperties.Name="Valores antes e depois">

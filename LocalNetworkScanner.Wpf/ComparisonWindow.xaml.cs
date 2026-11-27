@@ -39,7 +39,7 @@ public partial class ComparisonWindow : Window
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (IsLoaded && string.IsNullOrEmpty(e.PropertyName))
+        if (IsLoaded && (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(Model.Status)))
         {
             AutomationPeer? peer = UIElementAutomationPeer.FromElement(ComparisonStatusText) ??
                 UIElementAutomationPeer.CreatePeerForElement(ComparisonStatusText);
@@ -98,6 +98,21 @@ public partial class ComparisonWindow : Window
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Model.Cancel();
+
+    private async void OnExportCsvClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await Model.ExportVisibleCsvAsync(ComparisonDevicesGrid.Items.OfType<ComparisonDisplayRow>(), () =>
+                UserDialogService.ChooseExportPath(this, Model.ExportCsvLabel,
+                    $"LocalNetworkScanner-comparison-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+                    LocalizationService.TranslateExact("Ficheiro CSV (*.csv)|*.csv")));
+        }
+        catch (Exception exception) when (exception is OperationCanceledException || ScanComparisonViewModel.IsExportError(exception))
+        {
+            // The accessible status explains the outcome; the comparison, filter and selection stay available.
+        }
+    }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {

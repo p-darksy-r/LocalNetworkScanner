@@ -167,6 +167,8 @@ O primeiro ficheiro é a referência; o segundo é a observação a comparar. A 
 
 A latência, a intensidade do sinal, os instantes de observação e os favoritos, aliases e notas pessoais não são usados para declarar um dispositivo alterado. A comparação de portas/serviços e nomes mDNS usa conjuntos: a ordem não conta e os detalhes mostram apenas entradas que deixaram de ser observadas ou que foram acrescentadas. Em listas longas, a pré-visualização pode ser abreviada, mas a comparação considera todas as entradas admitidas pelo leitor. Mudanças de switch, interface ou ponto de acesso descrevem a telemetria guardada; não confirmam uma mudança de cablagem física. Esta vista compara o inventário, não cada aresta dos dois grafos de topologia.
 
+O CSV da comparação usa os valores das observações, não o texto abreviado da interface. Para campos que representam conjuntos, `Before` contém as entradas removidas e `After` as acrescentadas, uma por linha dentro da célula. Não são listas completas de todos os serviços do dispositivo. Para dispositivos observados só num dos lados, `Presence` é uma observação do inventário, não uma mudança de estado confirmada na rede.
+
 ## Descoberta multicast
 
 mDNS, SSDP/UPnP e WS-Discovery dependem de multicast ou broadcast local. Os resultados podem desaparecer quando existem:

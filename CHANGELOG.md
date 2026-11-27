@@ -6,6 +6,11 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-27
+
+- A janela de comparação offline exporta para CSV apenas as diferenças do filtro atual, na ordem da grelha. Cada campo alterado tem os valores Antes/Depois; para dispositivos que só aparecem num dos inventários, uma linha indica em que lado foram observados.
+- A exportação inclui todas as entradas diferentes de portas, serviços e nomes mDNS, mesmo quando a pré-visualização está abreviada. Os dispositivos sem alteração nunca são exportados.
+
 ## [1.6.0] - 2026-11-27
 
 - Comparação offline de dois inventários JSON v8 numa janela própria: dispositivos observados só antes ou só depois, alterados e sem alteração, com valores anteriores e posteriores e indicação de como os registos foram associados.

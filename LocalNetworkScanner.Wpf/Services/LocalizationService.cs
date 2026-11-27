@@ -49,13 +49,21 @@ public static class LocalizationService
             ["Desapareceram"] = "Disappeared",
             ["Mudaram"] = "Changed",
             ["Sem alteração"] = "Unchanged",
+            ["Exportar diferenças visíveis para CSV, pela ordem da grelha"] = "Export visible differences as CSV, in grid order",
+            ["Ficheiro CSV (*.csv)|*.csv"] = "CSV file (*.csv)|*.csv",
+            ["Escolhe um destino diferente dos dois inventários JSON."] = "Choose a destination other than the two JSON inventories.",
+            ["Escolhe um ficheiro de destino com a extensão .csv."] = "Choose a destination file with the .csv extension.",
+            ["A exportar as diferenças visíveis…"] = "Exporting visible differences…",
+            ["Diferenças guardadas em CSV."] = "Differences saved as CSV.",
+            ["Exportação CSV cancelada."] = "CSV export cancelled.",
+            ["Não foi possível guardar o CSV. Confirma o destino e a permissão de escrita."] = "Could not save the CSV. Check the destination and your write permissions.",
             ["Dispositivos da comparação"] = "Devices in this comparison",
             ["IP antes"] = "Before IP",
             ["IP depois"] = "After IP",
             ["Associação"] = "Match basis",
             ["Ajustar área de detalhes"] = "Resize detail area",
-            ["As listas mostram só diferenças observadas; um serviço em falta não prova que a porta fechou. Os textos longos são abreviados (…)."] =
-                "Lists show only observed differences; a missing service does not prove a port was closed. Long text is shortened (…).",
+            ["Para portas e mDNS, «Antes» mostra o que deixou de ser observado e «Depois» o que passou a ser observado. Uma ausência não prova que a porta fechou. O CSV não abrevia as diferenças."] =
+                "For ports and mDNS, Before lists only observations that disappeared, and After only those that appeared. A missing port is not proof that it closed. The CSV does not shorten the differences.",
             ["Valores extensos foram comparados por inteiro, mesmo quando a diferença não cabe na pré-visualização."] =
                 "Long values were compared in full, even when the difference does not fit in the preview.",
             ["Valores antes e depois"] = "Before and after values",

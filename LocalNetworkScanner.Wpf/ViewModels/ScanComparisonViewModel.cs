@@ -11,7 +11,7 @@ namespace LocalNetworkScanner.Wpf.ViewModels;
 /// <summary>A read-only comparison. It does not hold the live scan or any network services.</summary>
 public sealed class ScanComparisonViewModel : ObservableObject
 {
-    private CancellationTokenSource? _reading;
+    private CancellationTokenSource? _operation;
     private string _beforePath = string.Empty;
     private string _afterPath = string.Empty;
     private string _status = "Escolhe os inventários Antes e Depois.";
@@ -24,10 +24,14 @@ public sealed class ScanComparisonViewModel : ObservableObject
 
     public ScanComparisonResult? Result { get; private set; }
     public IReadOnlyList<ComparisonDisplayRow> Rows { get; private set; } = [];
-    public bool IsBusy => _reading is not null;
+    public bool IsBusy => _operation is not null;
     public bool CanChoose => !IsBusy;
     public bool CanCompare => CanChoose && BeforePath.Length > 0 && AfterPath.Length > 0;
     public bool IsFilterEmpty => Result is not null && Rows.Count == 0;
+    public int VisibleDifferenceCount { get; private set; }
+    public bool CanExportCsv => !IsBusy && VisibleDifferenceCount > 0;
+    public string ExportCsvLabel =>
+        $"{L("Exportar diferenças visíveis para CSV, pela ordem da grelha")} ({VisibleDifferenceCount:N0})";
     public string BeforePath => _beforePath;
     public string AfterPath => _afterPath;
     public string BeforeCaption => Caption(BeforePath, _beforeStamp);
@@ -104,7 +108,7 @@ public sealed class ScanComparisonViewModel : ObservableObject
         _afterPath = afterPath;
         ClearResult();
         using CancellationTokenSource reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _reading = reading;
+        _operation = reading;
         _status = "A ler e comparar os inventários…";
         OnAllPropertiesChanged();
         try
@@ -153,7 +157,7 @@ public sealed class ScanComparisonViewModel : ObservableObject
         }
         finally
         {
-            _reading = null;
+            _operation = null;
             OnAllPropertiesChanged();
         }
     }
@@ -171,7 +175,68 @@ public sealed class ScanComparisonViewModel : ObservableObject
         }
     }
 
-    public void Cancel() => _reading?.Cancel();
+    public async Task ExportVisibleCsvAsync(IEnumerable<ComparisonDisplayRow> gridRows, Func<string?> chooseDestination,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CanExportCsv)
+            return;
+        ArgumentNullException.ThrowIfNull(gridRows);
+        ArgumentNullException.ThrowIfNull(chooseDestination);
+        // The DataGrid's ItemCollection includes off-screen rows, honours column sorting and excludes filtered rows.
+        // Snapshot before opening the picker; never export the shortened strings from the detail preview.
+        DeviceComparisonRow[] differences = [.. gridRows.Select(row => row.Entry)
+            .Where(entry => entry.Status != ComparisonStatus.Unchanged)];
+        if (differences.Length == 0)
+            return;
+
+        using CancellationTokenSource writing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _operation = writing;
+        OnAllPropertiesChanged();
+        try
+        {
+            writing.Token.ThrowIfCancellationRequested();
+            string? path = chooseDestination();
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+            string destination = Path.GetFullPath(path);
+            if (string.Equals(destination, Path.GetFullPath(BeforePath), StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(destination, Path.GetFullPath(AfterPath), StringComparison.OrdinalIgnoreCase))
+            {
+                _status = "Escolhe um destino diferente dos dois inventários JSON.";
+                return;
+            }
+            if (!string.Equals(Path.GetExtension(destination), ".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                _status = "Escolhe um ficheiro de destino com a extensão .csv.";
+                return;
+            }
+            _status = "A exportar as diferenças visíveis…";
+            OnPropertyChanged(nameof(Status));
+            await Task.Run(() => new ExportService().ExportComparisonCsvAsync(differences, destination, writing.Token), writing.Token);
+            _status = "Diferenças guardadas em CSV.";
+        }
+        catch (OperationCanceledException)
+        {
+            _status = "Exportação CSV cancelada.";
+            throw;
+        }
+        catch (Exception exception) when (IsExportError(exception))
+        {
+            _status = "Não foi possível guardar o CSV. Confirma o destino e a permissão de escrita.";
+            throw;
+        }
+        finally
+        {
+            _operation = null;
+            OnAllPropertiesChanged();
+        }
+    }
+
+    internal static bool IsExportError(Exception exception) => exception is IOException or UnauthorizedAccessException
+        or ArgumentException or InvalidOperationException or NotSupportedException or System.Security.SecurityException
+        or System.Runtime.InteropServices.ExternalException;
+
+    public void Cancel() => _operation?.Cancel();
 
     public void RefreshLanguage()
     {
@@ -192,8 +257,12 @@ public sealed class ScanComparisonViewModel : ObservableObject
             _ => _allRows.Where(row => row.Entry.Status != ComparisonStatus.Unchanged).ToArray()
         };
         ComparisonDisplayRow? previous = SelectedRow;
+        VisibleDifferenceCount = Rows.Count(row => row.Entry.Status != ComparisonStatus.Unchanged);
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(IsFilterEmpty));
+        OnPropertyChanged(nameof(VisibleDifferenceCount));
+        OnPropertyChanged(nameof(CanExportCsv));
+        OnPropertyChanged(nameof(ExportCsvLabel));
         SelectedRow = previous is not null && Rows.Contains(previous) ? previous : Rows.Count > 0 ? Rows[0] : null;
     }
 
@@ -207,6 +276,7 @@ public sealed class ScanComparisonViewModel : ObservableObject
         _beforeStamp = _afterStamp = null;
         _allRows = [];
         Rows = [];
+        VisibleDifferenceCount = 0;
         SelectedRow = null;
     }
 

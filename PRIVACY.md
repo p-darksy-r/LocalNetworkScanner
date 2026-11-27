@@ -49,6 +49,8 @@ Enquanto consulta um ou mais ficheiros, o inventário que estava aberto e as sua
 
 A comparação de dois inventários JSON é calculada localmente. Não valida a identidade ou a presença dos dispositivos pela rede, não modifica os ficheiros selecionados e não acrescenta as diferenças ao histórico.
 
+Se exportar as diferenças visíveis para CSV, o ficheiro é gravado no destino que escolher. O filtro limita os dispositivos incluídos, mas não anonimiza os dados: os valores anteriores e posteriores podem revelar IPs, MACs, nomes e serviços que já não constam do inventário mais recente.
+
 O relatório de suporte agregado foi desenhado para excluir identificadores de rede, mas deve ser revisto antes de ser partilhado. Não publique inventários, communities SNMP, credenciais ou logs não revistos numa issue pública.
 
 ## Retenção e eliminação

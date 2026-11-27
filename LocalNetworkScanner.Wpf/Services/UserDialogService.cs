@@ -27,7 +27,10 @@ public class UserDialogService
         return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
     }
 
-    public virtual string? ChooseExportPath(string title, string defaultFileName, string filter)
+    public virtual string? ChooseExportPath(string title, string defaultFileName, string filter) =>
+        ChooseExportPath(Application.Current.MainWindow, title, defaultFileName, filter);
+
+    internal static string? ChooseExportPath(Window owner, string title, string defaultFileName, string filter)
     {
         SaveFileDialog dialog = new()
         {
@@ -39,7 +42,7 @@ public class UserDialogService
             CheckPathExists = true
         };
 
-        return dialog.ShowDialog(Application.Current.MainWindow) == true
+        return dialog.ShowDialog(owner) == true
             ? dialog.FileName
             : null;
     }

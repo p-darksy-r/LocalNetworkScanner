@@ -142,9 +142,9 @@ public sealed class ScanComparisonService
         AddText(ComparisonField.SwitchInterface, previous.Topology.SwitchInterface, current.Topology.SwitchInterface, TextComparer);
         AddText(ComparisonField.WifiAccessPoint, AccessPoint(previous.WifiAccessPoint), AccessPoint(current.WifiAccessPoint));
         AddText(ComparisonField.WifiAccessPointMacAddress, Mac(previous.WifiAccessPointMacAddress), Mac(current.WifiAccessPointMacAddress));
-        AddSet(ComparisonField.PortsAndServices, previous.Ports.Select(Port), current.Ports.Select(Port));
-        AddSet(ComparisonField.MdnsNames, previous.MdnsNames.Select(DnsName), current.MdnsNames.Select(DnsName));
-        AddSet(ComparisonField.MdnsServices, previous.MdnsServices.Select(Service), current.MdnsServices.Select(Service));
+        AddSet(ComparisonField.PortsAndServices);
+        AddSet(ComparisonField.MdnsNames);
+        AddSet(ComparisonField.MdnsServices);
         return differences;
 
         void AddText(ComparisonField field, string? left, string? right, StringComparer? comparer = null)
@@ -155,14 +155,43 @@ public sealed class ScanComparisonService
                 differences.Add(new(field, left, right));
         }
 
-        void AddSet(ComparisonField field, IEnumerable<string?> left, IEnumerable<string?> right)
+        void AddSet(ComparisonField field)
         {
-            SortedSet<string> a = Load(left);
-            SortedSet<string> b = Load(right);
-            string? removed = Preview(a.Where(item => !b.Contains(item)));
-            string? added = Preview(b.Where(item => !a.Contains(item)));
+            if (GetSetDifferences(field, previous, current, token) is not { } changes)
+                return;
+            string? removed = Preview(changes.Removed);
+            string? added = Preview(changes.Added);
             if (removed is not null || added is not null)
                 differences.Add(new(field, removed, added));
+        }
+    }
+
+    // Keep one definition of an observation for both the bounded UI preview and the complete export.
+    internal static (IEnumerable<string> Removed, IEnumerable<string> Added)? GetSetDifferences(
+        ComparisonField field, NetworkDevice previous, NetworkDevice current, CancellationToken token)
+    {
+        (IEnumerable<string?>? left, IEnumerable<string?>? right) = field switch
+        {
+            ComparisonField.PortsAndServices => (previous.Ports.Select(Port), current.Ports.Select(Port)),
+            ComparisonField.MdnsNames => (previous.MdnsNames.Select(DnsName), current.MdnsNames.Select(DnsName)),
+            ComparisonField.MdnsServices => (previous.MdnsServices.Select(Service), current.MdnsServices.Select(Service)),
+            _ => (null, null)
+        };
+        if (left is null || right is null)
+            return null;
+
+        SortedSet<string> a = Load(left);
+        SortedSet<string> b = Load(right);
+        return (Except(a, b), Except(b, a));
+
+        IEnumerable<string> Except(SortedSet<string> source, SortedSet<string> exclude)
+        {
+            foreach (string value in source)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!exclude.Contains(value))
+                    yield return value;
+            }
         }
 
         SortedSet<string> Load(IEnumerable<string?> values)
