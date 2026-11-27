@@ -6,6 +6,11 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-11-27
+
+- **Voltar ao modo de scan** recupera o inventário que estava aberto antes da consulta offline, incluindo pesquisa, ordenação, seleção e alterações de metadados por guardar. Abrir outro JSON não substitui esse ponto de regresso.
+- A exportação GraphML está disponível na consulta offline e usa o mapa guardado no ficheiro, com os seus nós, ligações e evidência. Os filtros visuais não reduzem o conteúdo do GraphML.
+
 ## [1.5.0] - 2026-11-26
 
 ### Added

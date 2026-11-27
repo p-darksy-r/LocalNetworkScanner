@@ -109,7 +109,8 @@
                             Style="{StaticResource CompactButtonStyle}"
                             Command="{Binding ExportGraphMlCommand}"
                             Content="GraphML"
-                            ToolTip="Guardar topologia estruturada para Gephi, yEd ou ferramentas compatíveis"
+                            ToolTip="Guardar o mapa completo em GraphML, incluindo os nós ocultos pelo filtro"
+                            AutomationProperties.HelpText="O GraphML inclui todos os nós e ligações. Para guardar só a vista atual, use PNG."
                             AutomationProperties.Name="Guardar topologia em GraphML" />
                 </StackPanel>
             </ScrollViewer>

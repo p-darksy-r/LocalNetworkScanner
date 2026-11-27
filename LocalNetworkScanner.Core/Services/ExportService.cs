@@ -388,14 +388,25 @@ public sealed class ExportService
         destination.Commit(cancellationToken);
     }
 
-    public async Task ExportGraphMlAsync(
+    public Task ExportGraphMlAsync(
         NetworkScanResult result,
         string path,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ExportGraphMlAsync(new NetworkTopologyMapService().Build(result), result.Diagnostics, path, cancellationToken);
+    }
+
+    public async Task ExportGraphMlAsync(
+        NetworkMap map,
+        IReadOnlyList<ScanDiagnostic> diagnostics,
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(diagnostics);
         using AtomicExportDestination destination = new(path, cancellationToken);
-        NetworkMap map = new NetworkTopologyMapService().Build(result);
 
         FileStreamOptions fileOptions = new()
         {
@@ -427,6 +438,7 @@ public sealed class ExportService
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_subtitle", "node", "subtitle", "string");
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_ip", "node", "ip_address", "string");
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_mac", "node", "mac_address", "string");
+            await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_device_type", "node", "device_type", "string");
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_vlan", "node", "vlan_id", "int");
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_risk", "node", "risk_level", "string");
             await WriteGraphMlKeyAsync(writer, graphMlNamespace, "n_online", "node", "is_online", "boolean");
@@ -453,7 +465,7 @@ public sealed class ExportService
                 writer,
                 graphMlNamespace,
                 "g_diagnostics",
-                string.Join(Environment.NewLine, result.Diagnostics.Select(FormatDiagnostic)));
+                string.Join(Environment.NewLine, diagnostics.Select(FormatDiagnostic)));
 
             foreach (NetworkMapNode node in map.Nodes)
             {
@@ -465,6 +477,7 @@ public sealed class ExportService
                 await WriteGraphMlDataAsync(writer, graphMlNamespace, "n_subtitle", node.Subtitle);
                 await WriteGraphMlDataAsync(writer, graphMlNamespace, "n_ip", node.IpAddress?.ToString());
                 await WriteGraphMlDataAsync(writer, graphMlNamespace, "n_mac", node.MacAddress);
+                await WriteGraphMlDataAsync(writer, graphMlNamespace, "n_device_type", node.DeviceType);
                 await WriteGraphMlDataAsync(
                     writer,
                     graphMlNamespace,

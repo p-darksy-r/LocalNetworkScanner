@@ -199,7 +199,7 @@
                     <Button x:Name="CloseSnapshotButton" DockPanel.Dock="Right" Margin="12,0,0,0"
                             VerticalAlignment="Center" Style="{StaticResource CompactButtonStyle}"
                             Command="{Binding CloseSnapshotCommand}" Content="Voltar ao modo de scan"
-                            AutomationProperties.HelpText="Fecha o inventário guardado sem iniciar um novo scan." />
+                            AutomationProperties.HelpText="Volta à lista, à seleção e aos filtros anteriores sem iniciar um novo scan." />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock FontWeight="SemiBold" Text="Inventário offline · só de leitura" />
                         <TextBlock Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"

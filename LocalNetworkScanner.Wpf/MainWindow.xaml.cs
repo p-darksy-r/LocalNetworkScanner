@@ -146,6 +146,17 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.IsOfflineSnapshot))
+        {
+            // WPF sets the header arrows on a click, not when the saved view restores its sorting.
+            foreach (DataGridColumn column in DevicesDataGrid.Columns)
+            {
+                SortDescription sort = ViewModel.DevicesView.SortDescriptions.FirstOrDefault(item =>
+                    string.Equals(item.PropertyName, column.SortMemberPath, StringComparison.Ordinal));
+                column.SortDirection = sort.PropertyName is not null ? sort.Direction : null;
+            }
+        }
+
         if (e.PropertyName == nameof(MainViewModel.TopologyMap) && !ViewModel.HasTopologyMap)
             _topologyWindow?.Close();
 

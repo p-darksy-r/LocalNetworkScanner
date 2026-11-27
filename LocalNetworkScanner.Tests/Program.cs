@@ -4198,7 +4198,7 @@ List<(string Name, Func<Task> Run)> tests =
         string path = Path.Combine(directory, "visible.csv");
         try
         {
-            CsvTestDialogs dialogs = new();
+            ExportTestDialogs dialogs = new();
             using MainViewModel model = new(dialogs, new DesktopActionService(),
                 new UiSettingsService(Path.Combine(directory, "settings.json")));
             NetworkDevice[] devices =
@@ -4481,7 +4481,8 @@ List<(string Name, Func<Task> Run)> tests =
         Equal(false, model.WakeOnLanCommand.CanExecute(null));
         Equal(false, model.RefreshInterfacesCommand.CanExecute(null));
         Equal(false, model.UpdateOuiDatabaseCommand.CanExecute(null));
-        Equal(false, model.ExportGraphMlCommand.CanExecute(null));
+        Equal(true, model.ExportGraphMlCommand.CanExecute(null));
+        Equal(false, model.ExportJsonCommand.CanExecute(null));
         Equal(false, model.SaveDeviceMetadataCommand.CanExecute(null));
         NetworkMap? savedMap = model.TopologyMap;
         DeviceRowViewModel? savedRow = model.SelectedDevice;
@@ -4502,6 +4503,84 @@ List<(string Name, Func<Task> Run)> tests =
         Equal(current, model.SelectedNetworkInterface);
         Equal("192.168.1.16/28", model.NetworkCidr);
         Equal(false, model.IsScanning);
+    })),
+    ("Offline browsing restores the live inventory, drafts and grid after switching files", () => RunOnStaAsync(async () =>
+    {
+        using TemporaryTestFile archive = new("archive.json");
+        using TemporaryTestFile second = new("second.json");
+        using TemporaryTestFile invalid = new("invalid.json");
+        using MainViewModel model = new(new UserDialogService(), new DesktopActionService(),
+            new UiSettingsService(Path.ChangeExtension(archive.Path, ".settings.json")));
+        NetworkDevice[] devices =
+        [
+            new() { IpAddress = IPAddress.Parse("192.168.1.20"), IsOnline = true, IsFavorite = true, Hostname = "live-printer" },
+            new() { IpAddress = IPAddress.Parse("192.168.1.2"), IsOnline = true, IsFavorite = true, Hostname = "live-router" },
+            new() { IpAddress = IPAddress.Parse("192.168.1.3"), IsOnline = true, Hostname = "live-camera" }
+        ];
+        NetworkScanResult live = CreateResult(devices, DateTimeOffset.UtcNow)
+            .WithAdditionalDiagnostic(DiagnosticCatalog.InvalidMacAddress("192.168.1.3", "invalid-mac"));
+        NetworkScanResult saved = CreateTopologyExportResult();
+        await new ExportService().ExportJsonAsync(saved, archive.Path);
+        saved.Devices[0].Alias = "another archive, same IP";
+        await new ExportService().ExportJsonAsync(saved, second.Path);
+        await File.WriteAllTextAsync(invalid.Path, "{}");
+
+        const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(MainViewModel).GetField("_lastResult", instance)!.SetValue(model, live);
+        typeof(MainViewModel).GetMethod("ReplaceDevices", instance)!
+            .CreateDelegate<Action<IReadOnlyList<NetworkDevice>>>(model)(devices);
+        typeof(MainViewModel).GetMethod("UpdateTopologyMap", instance)!.CreateDelegate<Action>(model)();
+        typeof(MainViewModel).GetMethod("LoadDiagnostics", instance)!.CreateDelegate<Action<NetworkScanResult>>(model)(live);
+        typeof(MainViewModel).GetProperty(nameof(MainViewModel.ScannedCount))!.SetValue(model, 32);
+        model.IsScanConfigurationExpanded = false;
+        model.SearchText = "live";
+        model.SelectedFilter = model.Filters.Single(filter => filter.Key == "favorite");
+        SortDescription sort = new(nameof(DeviceRowViewModel.IpSortKey), ListSortDirection.Ascending);
+        model.DevicesView.SortDescriptions.Add(sort);
+        DeviceRowViewModel draft = model.DevicesView.Cast<DeviceRowViewModel>().Last();
+        model.SelectedDevice = draft;
+        draft.Notes = "unsaved live note";
+        NetworkMap? liveMap = model.TopologyMap;
+        NetworkMapNode? liveNode = model.SelectedTopologyNode;
+
+        await model.OpenSnapshotAsync(archive.Path);
+        Equal(1, model.VisibleDeviceCount);
+        Equal(true, model.HasUnsavedDeviceMetadata);
+        Equal(false, model.CanEditSelectedDeviceMetadata);
+        True(model.SelectedDevice != draft && model.SelectedDevice?.Notes != draft.Notes,
+            "O inventário antigo não deve herdar notas por guardar de um IP reutilizado.");
+        model.DevicesView.SortDescriptions.Clear();
+        model.DevicesView.SortDescriptions.Add(new SortDescription(nameof(DeviceRowViewModel.Hostname),
+            ListSortDirection.Descending));
+        await model.OpenSnapshotAsync(second.Path);
+        Equal("another archive, same IP", model.SelectedDevice?.Alias);
+        await ThrowsAsync<InvalidDataException>(() => model.OpenSnapshotAsync(invalid.Path));
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        await ThrowsAsync<OperationCanceledException>(() => model.OpenSnapshotAsync(archive.Path, cancelled.Token));
+        Equal("another archive, same IP", model.SelectedDevice?.Alias);
+        model.SearchText = "no match";
+        Equal(0, model.VisibleDeviceCount);
+
+        model.CloseSnapshotCommand.Execute(null);
+        Equal(false, model.IsScanning);
+        Equal(false, model.IsOfflineSnapshot);
+        Equal(3, model.Devices.Count);
+        Equal(2, model.VisibleDeviceCount);
+        Equal("live", model.SearchText);
+        Equal("favorite", model.SelectedFilter.Key);
+        Equal(sort, model.DevicesView.SortDescriptions.Single());
+        Equal("192.168.1.2", model.DevicesView.Cast<DeviceRowViewModel>().First().IpAddress);
+        Equal(draft, model.SelectedDevice);
+        Equal("unsaved live note", draft.Notes);
+        Equal(true, draft.IsMetadataDirty);
+        Equal(true, model.HasUnsavedDeviceMetadata);
+        Equal(true, model.SaveDeviceMetadataCommand.CanExecute(null));
+        Equal(liveMap, model.TopologyMap);
+        Equal(liveNode, model.SelectedTopologyNode);
+        Equal(32, model.ScannedCount);
+        Equal("192.168.1.3", model.Diagnostics.Single().Diagnostic.Target);
+        Equal(false, model.IsScanConfigurationExpanded);
     })),
     ("Support export excludes network identifiers", async () =>
     {
@@ -4551,6 +4630,50 @@ List<(string Name, Func<Task> Run)> tests =
                 Directory.Delete(directory, recursive: true);
         }
     }),
+    ("Desktop GraphML preserves the complete offline map regardless of view filters", () => RunOnStaAsync(async () =>
+    {
+        using TemporaryTestFile report = new("saved.json");
+        string destination = Path.ChangeExtension(report.Path, ".graphml");
+        ExportTestDialogs dialogs = new() { PickPath = _ => destination };
+        using MainViewModel model = new(dialogs, new DesktopActionService(),
+            new UiSettingsService(Path.ChangeExtension(report.Path, ".settings.json")));
+        Equal(false, model.ExportGraphMlCommand.CanExecute(null));
+        NetworkScanResult original = CreateTopologyExportResult();
+        await new ExportService().ExportJsonAsync(original, report.Path);
+        JsonNode json = JsonNode.Parse(await File.ReadAllTextAsync(report.Path))!;
+        const string label = "Historic <node> & label";
+        const string evidence = "Historic edge & evidence";
+        const string warning = "Historic topology warning";
+        JsonNode topology = json["topologyMap"]!;
+        topology["nodes"]![0]!["Label"] = label;
+        topology["nodes"]![0]!["DeviceType"] = "Archived type";
+        topology["edges"]![0]!["Evidence"] = evidence;
+        topology["Warnings"] = new JsonArray(warning);
+        string archived = json.ToJsonString();
+        await File.WriteAllTextAsync(report.Path, archived);
+        await model.OpenSnapshotAsync(report.Path);
+        NetworkMap map = model.TopologyMap!;
+        NetworkTopologyControl view = new() { FilterMode = TopologyFilterMode.Alerts, Map = map };
+        Equal(0, NetworkTopologyControl.GetVisibleNodes(view.Map!, view.FilterMode, out _).Count);
+        model.SearchText = "nonexistent-device";
+        Equal(0, model.VisibleDeviceCount);
+        Equal(true, model.ExportGraphMlCommand.CanExecute(null));
+        await model.ExportGraphMlCommand.ExecuteAsync();
+
+        XDocument xml = XDocument.Load(destination);
+        XNamespace ns = "http://graphml.graphdrawing.org/xmlns";
+        Equal(map.Nodes.Count, xml.Descendants(ns + "node").Count());
+        Equal(map.Edges.Count, xml.Descendants(ns + "edge").Count());
+        IEnumerable<string> Data(string key) => xml.Descendants(ns + "data")
+            .Where(element => (string?)element.Attribute("key") == key).Select(element => element.Value);
+        True(Data("n_label").Contains(label), "GraphML must use the saved node labels.");
+        True(Data("n_device_type").Contains("Archived type"), "GraphML must keep the archived device type.");
+        True(Data("e_evidence").Contains(evidence), "GraphML must use the saved edge evidence.");
+        Equal(warning, Data("g_warnings").Single());
+        True(Data("g_diagnostics").Single().Contains(original.Diagnostics.Single().Code, StringComparison.Ordinal),
+            "GraphML must preserve the original scan diagnostics.");
+        Equal(archived, await File.ReadAllTextAsync(report.Path));
+    })),
     ("GraphML export is valid and preserves evidence", async () =>
     {
         string directory = Path.Combine(Path.GetTempPath(), "LocalNetworkScanner.Tests", Guid.NewGuid().ToString("N"));
@@ -6151,7 +6274,7 @@ internal sealed class TemporaryTestFile(string fileName) : IDisposable
     public void Dispose() => _directory.Delete(recursive: true);
 }
 
-internal sealed class CsvTestDialogs : UserDialogService
+internal sealed class ExportTestDialogs : UserDialogService
 {
     public Func<string, string?> PickPath { get; set; } = _ => null;
 

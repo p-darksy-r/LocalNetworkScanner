@@ -1,5 +1,6 @@
 // Copyright (c) 2026 p-darksy-r and Local Network Scanner. Licensed under the MIT License.
 
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using LocalNetworkScanner.Core.Models;
@@ -12,6 +13,7 @@ public sealed partial class MainViewModel
 {
     private CancellationTokenSource? _snapshotCancellation;
     private string? _offlineFileName;
+    private LiveScanView? _suspendedLiveView;
 
     public AsyncRelayCommand OpenSnapshotCommand { get; }
     public RelayCommand CloseSnapshotCommand { get; }
@@ -35,14 +37,9 @@ public sealed partial class MainViewModel
         if (path is null)
             return;
 
-        bool discardChanges = HasUnsavedDeviceMetadata;
-        if (discardChanges && !_dialogs.Confirm("Alterações por guardar",
-                "Abrir o inventário substitui a lista atual e as alterações por guardar. Continuar sem guardar?"))
-            return;
-
         try
         {
-            await OpenSnapshotCoreAsync(path, discardChanges, CancellationToken.None);
+            await OpenSnapshotAsync(path);
         }
         catch (OperationCanceledException)
         {
@@ -67,13 +64,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    public Task OpenSnapshotAsync(string path, CancellationToken cancellationToken = default) =>
-        OpenSnapshotCoreAsync(path, discardChanges: false, cancellationToken);
-
-    private async Task OpenSnapshotCoreAsync(string path, bool discardChanges, CancellationToken cancellationToken)
+    public async Task OpenSnapshotAsync(string path, CancellationToken cancellationToken = default)
     {
-        if (!CanOpenSnapshot() || (HasUnsavedDeviceMetadata && !discardChanges))
-            throw new InvalidOperationException(L("Conclui a operação atual e guarda as alterações antes de abrir um inventário."));
+        if (!CanOpenSnapshot())
+            throw new InvalidOperationException(L("Conclui a operação atual antes de abrir um inventário."));
 
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -95,6 +89,7 @@ public sealed partial class MainViewModel
     private void ApplySnapshot(OfflineScanSnapshot snapshot, string path)
     {
         // Do not copy the archived adapter/CIDR into live settings or run enrichment, history or metadata services.
+        _suspendedLiveView ??= new LiveScanView(this);
         ClearResultsCore();
         SearchText = string.Empty;
         SelectedFilter = Filters[0];
@@ -115,18 +110,80 @@ public sealed partial class MainViewModel
 
     private void CloseSnapshot()
     {
-        if (!IsOfflineSnapshot || IsOpeningSnapshot)
+        if (!IsOfflineSnapshot || IsOpeningSnapshot || _suspendedLiveView is not { } liveView)
             return;
 
         ClearResultsCore();
         _offlineFileName = null;
-        SearchText = string.Empty;
-        SelectedFilter = Filters[0];
-        IsScanConfigurationExpanded = true;
-        ProgressPhase = "Pronto";
-        StatusMessage = "Inventário fechado. Pronto para um novo scan.";
-        ElapsedText = "00:00";
+        liveView.Restore(this);
+        _suspendedLiveView = null;
         NotifySnapshotStateChanged();
+    }
+
+    // Keep the original rows, including draft metadata and partial results that may have no exportable result yet.
+    // Only one live view is retained, even if the user opens several different archives.
+    private sealed class LiveScanView(MainViewModel live)
+    {
+        public DeviceRowViewModel[] Rows { get; } = [.. live.Devices];
+        private readonly NetworkScanResult? _result = live._lastResult;
+        private readonly NetworkMap? _map = live.TopologyMap;
+        private readonly DeviceRowViewModel? _device = live.SelectedDevice;
+        private readonly NetworkMapNode? _node = live.SelectedTopologyNode;
+        private readonly string _search = live.SearchText;
+        private readonly string _filterKey = live.SelectedFilter.Key;
+        private readonly SortDescription[] _sort = [.. live.DevicesView.SortDescriptions];
+        private readonly DiagnosticRowViewModel[] _diagnostics = [.. live.Diagnostics];
+        private readonly string[] _warnings = [.. live._warningSources];
+        private readonly bool _settingsExpanded = live.IsScanConfigurationExpanded;
+        private readonly string _status = live._statusMessage;
+        private readonly string _phase = live._progressPhase;
+        private readonly string _elapsed = live.ElapsedText;
+        private readonly double _progress = live.ProgressPercentage;
+        private readonly (int Scanned, int Online, int New, int Risk) _counts =
+            (live.ScannedCount, live.OnlineCount, live.NewCount, live.RiskCount);
+
+        public void Restore(MainViewModel view)
+        {
+            view._lastResult = _result;
+            view.SearchText = _search;
+            // Resolve the key again: changing language rebuilds the localized filter options.
+            view.SelectedFilter = view.Filters.First(filter => filter.Key == _filterKey);
+            if (!view.DevicesView.SortDescriptions.SequenceEqual(_sort))
+            {
+                using (view.DevicesView.DeferRefresh())
+                {
+                    view.DevicesView.SortDescriptions.Clear();
+                    foreach (SortDescription sort in _sort)
+                        view.DevicesView.SortDescriptions.Add(sort);
+                }
+            }
+
+            foreach (DeviceRowViewModel row in Rows)
+            {
+                view._devicesByIp.Add(row.IpAddress, row);
+                view.Devices.Add(row);
+            }
+            view.UpdateVisibleDeviceCount();
+            view.TopologyMap = _map;
+            bool deviceVisible = _device is not null && view.DevicesView.Contains(_device);
+            view.SelectedDevice = deviceVisible ? _device : null;
+            view.SelectedTopologyNode = _device is null || deviceVisible ? _node : null;
+
+            foreach (DiagnosticRowViewModel diagnostic in _diagnostics)
+                view.Diagnostics.Add(diagnostic);
+            view._warningSources.AddRange(_warnings);
+            foreach (string warning in _warnings)
+                view.Warnings.Add(L(warning));
+            view.OnPropertyChanged(nameof(HasDiagnostics));
+            view.OnPropertyChanged(nameof(DiagnosticSummary));
+            view.OnPropertyChanged(nameof(HasWarnings));
+            (view.ScannedCount, view.OnlineCount, view.NewCount, view.RiskCount) = _counts;
+            view.ProgressPercentage = _progress;
+            view.ElapsedText = _elapsed;
+            view.ProgressPhase = _phase;
+            view.StatusMessage = _status;
+            view.IsScanConfigurationExpanded = _settingsExpanded;
+        }
     }
 
     private void NotifySnapshotStateChanged()

@@ -157,7 +157,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ExportSupportJsonAsync,
             CanExport,
             HandleUnexpectedException);
-        ExportGraphMlCommand = new AsyncRelayCommand(ExportGraphMlAsync, () => AllowLiveActions && CanExport(), HandleUnexpectedException);
+        ExportGraphMlCommand = new AsyncRelayCommand(ExportGraphMlAsync, () => CanExport() && HasTopologyMap, HandleUnexpectedException);
         DeleteHistoryCommand = new AsyncRelayCommand(
             DeleteHistoryAsync,
             () => CanEditScanSettings,
@@ -367,6 +367,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _topologyMap, value))
             {
                 OnPropertyChanged(nameof(HasTopologyMap));
+                ExportGraphMlCommand.RaiseCanExecuteChanged();
                 SynchronizeTopologySelectionFromDevice();
             }
         }
@@ -760,7 +761,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool HasUnsavedDeviceMetadata => Devices.Any(device => device.IsMetadataDirty);
+    public bool HasUnsavedDeviceMetadata => Devices.Any(device => device.IsMetadataDirty) ||
+        _suspendedLiveView?.Rows.Any(device => device.IsMetadataDirty) == true;
     public string ScanConfigurationToggleLabel => IsScanConfigurationExpanded
         ? L("Ocultar configuração")
         : L("Configuração do scan");
@@ -923,6 +925,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _suspendedLiveView = null;
         _snapshotCancellation?.Cancel();
         LocalizationService.LanguageChanged -= OnLanguageChanged;
         _uiTimer.Stop();
@@ -2022,19 +2025,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task ExportGraphMlAsync()
     {
         NetworkScanResult? result = _lastResult;
-        if (result is null)
+        NetworkMap? map = TopologyMap;
+        if (result is null || map is null)
             return;
 
         string? path = _dialogs.ChooseExportPath(
-            "Guardar topologia GraphML",
+            L("Guardar topologia em GraphML"),
             BuildExportFileName("graphml"),
-            "Mapa GraphML (*.graphml)|*.graphml|Todos os ficheiros (*.*)|*.*");
+            L("Mapa GraphML (*.graphml)|*.graphml|Todos os ficheiros (*.*)|*.*"));
         if (path is null)
             return;
 
         try
         {
-            await _export.ExportGraphMlAsync(result, path);
+            await _export.ExportGraphMlAsync(map, result.Diagnostics, path);
             StatusMessage = $"Topologia GraphML guardada em {path}.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
