@@ -4364,6 +4364,12 @@ List<(string Name, Func<Task> Run)> tests =
                 Directory.Delete(directory, recursive: true);
         }
     }),
+    ("Comparison follows the unique MAC before considering a reused IP", () => Sync(ScanComparisonTests.MacBeforeIp)),
+    ("Comparison handles missing and duplicate MAC evidence conservatively", () => Sync(ScanComparisonTests.WeakIdentity)),
+    ("Comparison does not match local-only identities across CIDRs", () => Sync(ScanComparisonTests.DifferentNetworks)),
+    ("Comparison ignores transient observations and normalizes unordered evidence", () => Sync(ScanComparisonTests.StableEvidence)),
+    ("Comparison handles empty inputs and cancellation", () => Sync(ScanComparisonTests.EmptyAndCancelled)),
+    ("Comparison reports directional field changes from actual v8 inventory files", ScanComparisonTests.JsonRoundTripAsync),
     ("Offline inventory reopens v8 data and the exact saved map", async () =>
     {
         using TemporaryTestFile report = new("inventory.json");
@@ -4503,6 +4509,62 @@ List<(string Name, Func<Task> Run)> tests =
         Equal(current, model.SelectedNetworkInterface);
         Equal("192.168.1.16/28", model.NetworkCidr);
         Equal(false, model.IsScanning);
+    })),
+    ("Desktop comparison reads two files without replacing the open inventory", () => RunOnStaAsync(async () =>
+    {
+        using TemporaryTestFile before = new("before.json");
+        using TemporaryTestFile after = new("after.json");
+        using TemporaryTestFile invalid = new("support.json");
+        NetworkScanResult baseline = CreateTopologyExportResult();
+        ExportService exporter = new();
+        await exporter.ExportJsonAsync(baseline, before.Path);
+        await exporter.ExportSupportJsonAsync(baseline, invalid.Path);
+        baseline.Devices[0].Model = "QA printer 2";
+        // The selected order is deliberate: the second file is older and incomplete.
+        await exporter.ExportJsonAsync(new NetworkScanResult
+        {
+            NetworkInterface = baseline.NetworkInterface,
+            StartedAt = baseline.StartedAt.AddDays(-1),
+            CompletedAt = baseline.CompletedAt.AddDays(-1),
+            AddressesScanned = baseline.AddressesScanned,
+            Devices = baseline.Devices,
+            IsPartial = true
+        }, after.Path);
+        string original = await File.ReadAllTextAsync(before.Path);
+        string latest = await File.ReadAllTextAsync(after.Path);
+
+        using MainViewModel inventory = new(new UserDialogService(), new DesktopActionService(),
+            new UiSettingsService(Path.ChangeExtension(before.Path, ".settings.json")));
+        await inventory.OpenSnapshotAsync(before.Path);
+        inventory.SearchText = baseline.Devices[0].IpAddressText;
+        DeviceRowViewModel? selected = inventory.SelectedDevice;
+        NetworkMap? map = inventory.TopologyMap;
+        ScanComparisonViewModel comparison = new();
+        await comparison.CompareFilesAsync(before.Path, after.Path);
+        var row = comparison.Result!.Rows.Single();
+        Equal(ComparisonStatus.Changed, row.Status);
+        Equal("QA printer 2", row.Changes.Single(change => change.Field == ComparisonField.Model).After);
+        Equal(1, comparison.Rows.Count);
+        Equal("QA printer 2", comparison.Details.Single().After);
+        Equal(2, comparison.Warnings.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Length);
+        await ThrowsAsync<InvalidDataException>(() => comparison.CompareFilesAsync(before.Path, invalid.Path));
+        Equal<ScanComparisonResult?>(null, comparison.Result);
+        await comparison.CompareFilesAsync(after.Path, after.Path);
+        Equal(ComparisonStatus.Unchanged, comparison.Result!.Rows.Single().Status);
+        Equal(0, comparison.Rows.Count);
+        comparison.FilterIndex = 1; // all rows, including unchanged
+        Equal(1, comparison.Rows.Count);
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        await ThrowsAsync<OperationCanceledException>(() =>
+            comparison.CompareFilesAsync(before.Path, after.Path, cancelled.Token));
+        Equal<ScanComparisonResult?>(null, comparison.Result);
+        Equal(selected, inventory.SelectedDevice);
+        Equal(map, inventory.TopologyMap);
+        Equal(baseline.Devices[0].IpAddressText, inventory.SearchText);
+        Equal(true, inventory.IsOfflineSnapshot);
+        Equal(original, await File.ReadAllTextAsync(before.Path));
+        Equal(latest, await File.ReadAllTextAsync(after.Path));
     })),
     ("Offline browsing restores the live inventory, drafts and grid after switching files", () => RunOnStaAsync(async () =>
     {
@@ -4851,6 +4913,7 @@ List<(string Name, Func<Task> Run)> tests =
         };
         TopologyWindow? topologyWindow = null;
         AboutWindow? aboutWindow = null;
+        ComparisonWindow? comparisonWindow = null;
         try
         {
             NetworkScanResult result = CreateTopologyExportResult();
@@ -5572,6 +5635,16 @@ List<(string Name, Func<Task> Run)> tests =
             Button openInventoryButton = (Button)window.FindName("OpenSnapshotButton");
             Equal(window.ViewModel.OpenSnapshotCommand, openInventoryButton.Command);
             Equal("Open JSON inventory", AutomationProperties.GetName(openInventoryButton));
+            Button compareButton = (Button)window.FindName("CompareSnapshotsButton");
+            Equal("Compare JSON inventories", AutomationProperties.GetName(compareButton));
+            comparisonWindow = new ComparisonWindow { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
+            comparisonWindow.Show();
+            Equal(comparisonWindow.Model, comparisonWindow.DataContext);
+            Equal("Compare JSON inventories", comparisonWindow.Title);
+            Equal(false, ((Button)comparisonWindow.FindName("CompareFilesButton")).IsEnabled);
+            Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDevicesGrid")).IsReadOnly);
+            Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDetailsGrid")).IsReadOnly);
+            comparisonWindow.Hide();
             Equal("en-US", new UiSettingsService(settingsPath).Load().Language);
             Equal($"Version {expectedVersion}", aboutWindow.VersionLabel);
             Equal("About Local Network Scanner", aboutWindow.Title);
@@ -5774,6 +5847,7 @@ List<(string Name, Func<Task> Run)> tests =
         }
         finally
         {
+            comparisonWindow?.Close();
             aboutWindow?.Close();
             topologyWindow?.Close();
             window.Close();

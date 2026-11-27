@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private bool _hasLoaded;
     private TopologyWindow? _topologyWindow;
+    private ComparisonWindow? _comparisonWindow;
     private int _inputValidationErrorCount;
     private bool _statusLiveRegionUpdatePending;
     private bool _isFatalShutdown;
@@ -138,6 +139,7 @@ public partial class MainWindow : Window
 
         _shutdownCleanupCompleted = true;
         _topologyWindow?.Close();
+        _comparisonWindow?.Close();
         if (saveSettings)
             ViewModel.SaveSettings();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -195,6 +197,13 @@ public partial class MainWindow : Window
         {
             SearchTextBox.Focus();
             SearchTextBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.O)
+        {
+            ShowComparisonWindow();
             e.Handled = true;
             return;
         }
@@ -370,6 +379,22 @@ public partial class MainWindow : Window
     }
 
     private void OnAboutClick(object sender, RoutedEventArgs e) => ShowAboutWindow();
+
+    private void OnCompareSnapshotsClick(object sender, RoutedEventArgs e) => ShowComparisonWindow();
+
+    private void ShowComparisonWindow()
+    {
+        if (_comparisonWindow is null)
+        {
+            _comparisonWindow = new ComparisonWindow { Owner = this };
+            _comparisonWindow.Closed += (_, _) => _comparisonWindow = null;
+            _comparisonWindow.Show();
+            return;
+        }
+        if (_comparisonWindow.WindowState == WindowState.Minimized)
+            _comparisonWindow.WindowState = WindowState.Normal;
+        _comparisonWindow.Activate();
+    }
 
     private void ShowAboutWindow()
     {

@@ -6,6 +6,10 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-27
+
+- Comparação offline de dois inventários JSON v8 numa janela própria: dispositivos observados só antes ou só depois, alterados e sem alteração, com valores anteriores e posteriores e indicação de como os registos foram associados.
+
 ## [1.5.1] - 2026-11-27
 
 - **Voltar ao modo de scan** recupera o inventário que estava aberto antes da consulta offline, incluindo pesquisa, ordenação, seleção e alterações de metadados por guardar. Abrir outro JSON não substitui esse ponto de regresso.

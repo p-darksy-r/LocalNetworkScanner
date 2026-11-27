@@ -105,6 +105,15 @@
                             AutomationProperties.HelpText="Consulta os dispositivos e o mapa de um scan guardado sem contactar a rede.">
                         <TextBlock Style="{StaticResource IconGlyphStyle}" Text="&#xE8E5;" />
                     </Button>
+                    <Button x:Name="CompareSnapshotsButton"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="OnCompareSnapshotsClick"
+                            ToolTip="Comparar inventários JSON (Ctrl+Shift+O)"
+                            AutomationProperties.Name="Comparar inventários JSON"
+                            AutomationProperties.HelpText="Compara dois scans guardados numa janela independente, sem contactar a rede.">
+                        <TextBlock Style="{StaticResource IconGlyphStyle}" Text="&#xE8AB;" />
+                    </Button>
                     <ToggleButton x:Name="ScanConfigurationToggle"
                                   IsEnabled="{Binding AllowLiveActions}"
                                   IsChecked="{Binding IsScanConfigurationExpanded, Mode=TwoWay}"

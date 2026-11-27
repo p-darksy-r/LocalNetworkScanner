@@ -47,6 +47,8 @@ Ao abrir um inventário JSON offline, a aplicação lê o ficheiro local escolhi
 
 Enquanto consulta um ou mais ficheiros, o inventário que estava aberto e as suas edições pendentes ficam na memória da sessão para permitir o regresso ao scan. A consulta não grava esses rascunhos. Um GraphML exportado nesta vista contém o mapa histórico completo, mesmo quando há um filtro visual ativo.
 
+A comparação de dois inventários JSON é calculada localmente. Não valida a identidade ou a presença dos dispositivos pela rede, não modifica os ficheiros selecionados e não acrescenta as diferenças ao histórico.
+
 O relatório de suporte agregado foi desenhado para excluir identificadores de rede, mas deve ser revisto antes de ser partilhado. Não publique inventários, communities SNMP, credenciais ou logs não revistos numa issue pública.
 
 ## Retenção e eliminação

@@ -157,6 +157,16 @@ A leitura também limita o detalhe: até 4 096 avisos ou diagnósticos por lista
 
 LLDP descreve aquilo que um equipamento participante anuncia e o switch autorizado expõe. Pode revelar vizinhos de infraestrutura e portas, mas não garante um caminho completo de extremo a extremo: dispositivos finais frequentemente não anunciam LLDP, tabelas podem estar incompletas e equipamentos intermédios não consultados continuam desconhecidos.
 
+### Identidade na comparação de dois inventários
+
+O primeiro ficheiro é a referência; o segundo é a observação a comparar. A operação é independente da comparação automática com o histórico local. O resultado descreve **diferenças entre as observações guardadas**, não o estado atual da rede.
+
+- Um MAC unicast normalizado que ocorre uma única vez em cada ficheiro permite associar endereços IP diferentes. Um MAC administrado localmente pode mudar ou ser reutilizado; a associação por esse tipo de MAC exige o mesmo CIDR de interface e não é feita se os dois inventários identificarem redes Wi-Fi (SSIDs) diferentes.
+- Sem uma correspondência por MAC único, um IP igual é apenas um indício. Também aqui é necessário o mesmo CIDR e não pode haver dois SSIDs conhecidos diferentes. Mudar de ponto de acesso (BSSID) mantendo o mesmo SSID não impede a associação. Dois MACs válidos diferentes no mesmo IP não são tratados como se fossem o mesmo dispositivo. Um MAC repetido não é usado, por si só, para unir endereços diferentes.
+- O schema v8 indica o CIDR da **interface**, não necessariamente o intervalo que foi analisado. Duas redes independentes podem usar o mesmo CIDR. Um scan parcial ou com outras opções pode não observar os mesmos serviços. A ausência de uma porta ou de um dispositivo no segundo ficheiro não confirma que tenha fechado ou sido desligado.
+
+A latência, a intensidade do sinal, os instantes de observação e os favoritos, aliases e notas pessoais não são usados para declarar um dispositivo alterado. A comparação de portas/serviços e nomes mDNS usa conjuntos: a ordem não conta e os detalhes mostram apenas entradas que deixaram de ser observadas ou que foram acrescentadas. Em listas longas, a pré-visualização pode ser abreviada, mas a comparação considera todas as entradas admitidas pelo leitor. Mudanças de switch, interface ou ponto de acesso descrevem a telemetria guardada; não confirmam uma mudança de cablagem física. Esta vista compara o inventário, não cada aresta dos dois grafos de topologia.
+
 ## Descoberta multicast
 
 mDNS, SSDP/UPnP e WS-Discovery dependem de multicast ou broadcast local. Os resultados podem desaparecer quando existem:

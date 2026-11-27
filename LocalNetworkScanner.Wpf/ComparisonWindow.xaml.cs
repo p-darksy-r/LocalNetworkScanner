@@ -1,0 +1,122 @@
+// Copyright (c) 2026 p-darksy-r and Local Network Scanner. Licensed under the MIT License.
+
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Input;
+using LocalNetworkScanner.Wpf.Infrastructure;
+using LocalNetworkScanner.Wpf.Services;
+using LocalNetworkScanner.Wpf.ViewModels;
+
+namespace LocalNetworkScanner.Wpf;
+
+public partial class ComparisonWindow : Window
+{
+    public ScanComparisonViewModel Model { get; } = new();
+
+    public ComparisonWindow()
+    {
+        InitializeComponent();
+        DataContext = Model;
+        LocalizationService.LanguageChanged += OnLanguageChanged;
+        Model.PropertyChanged += OnStateChanged;
+        LocalizeColumnHeaders();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Rect area = SystemParameters.WorkArea;
+        if (area.Width > 0 && area.Height > 0)
+        {
+            MinWidth = Math.Min(MinWidth, area.Width);
+            MinHeight = Math.Min(MinHeight, area.Height);
+            Width = Math.Min(Width, area.Width);
+            Height = Math.Min(Height, area.Height);
+        }
+        BeforeFileButton.Focus();
+    }
+
+    private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (IsLoaded && string.IsNullOrEmpty(e.PropertyName))
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(ComparisonStatusText) ??
+                UIElementAutomationPeer.CreatePeerForElement(ComparisonStatusText);
+            peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        Model.RefreshLanguage();
+        LocalizeColumnHeaders();
+    }
+
+    private void LocalizeColumnHeaders()
+    {
+        string[] deviceHeaders = ["Estado", "Dispositivo", "IP antes", "IP depois", "Associação"];
+        string[] detailHeaders = ["Campo", "Antes", "Depois"];
+        for (int index = 0; index < deviceHeaders.Length; index++)
+            ComparisonDevicesGrid.Columns[index].Header = LocalizationService.TranslateExact(deviceHeaders[index]);
+        for (int index = 0; index < detailHeaders.Length; index++)
+            ComparisonDetailsGrid.Columns[index].Header = LocalizationService.TranslateExact(detailHeaders[index]);
+    }
+    private void OnBeforeClick(object sender, RoutedEventArgs e) => ChooseFile(before: true);
+    private void OnAfterClick(object sender, RoutedEventArgs e) => ChooseFile(before: false);
+
+    private void ChooseFile(bool before)
+    {
+        string? file = UserDialogService.ChooseInventoryPath(this,
+            before ? "Escolher inventário Antes" : "Escolher inventário Depois");
+        if (file is not null)
+            Model.SelectFile(before, file);
+    }
+
+    private void OnSwapClick(object sender, RoutedEventArgs e)
+    {
+        if (!Model.CanCompare)
+            return;
+        string formerBefore = Model.BeforePath;
+        Model.SelectFile(true, Model.AfterPath);
+        Model.SelectFile(false, formerBefore);
+    }
+
+    private async void OnCompareClick(object sender, RoutedEventArgs e)
+    {
+        if (!Model.CanCompare)
+            return;
+        try
+        {
+            await Model.CompareFilesAsync(Model.BeforePath, Model.AfterPath);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or InvalidDataException or IOException
+            or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Errors, including which file failed, and cancellation are reported in the accessible status.
+        }
+    }
+
+    private void OnCancelClick(object sender, RoutedEventArgs e) => Model.Cancel();
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None || KeyboardInteractionGuard.ShouldDeferEscape(e))
+            return;
+        if (Model.IsBusy)
+            Model.Cancel();
+        else
+            Close();
+        e.Handled = true;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Model.Cancel();
+        LocalizationService.LanguageChanged -= OnLanguageChanged;
+        Model.PropertyChanged -= OnStateChanged;
+        base.OnClosed(e);
+    }
+}
+
+// Copyright (c) 2026 p-darksy-r and Local Network Scanner. Licensed under the MIT License.

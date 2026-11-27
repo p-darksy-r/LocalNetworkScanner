@@ -10,11 +10,13 @@ namespace LocalNetworkScanner.Wpf.Services;
 
 public class UserDialogService
 {
-    public virtual string? ChooseSnapshotPath()
+    public virtual string? ChooseSnapshotPath() => ChooseInventoryPath(Application.Current.MainWindow, "Abrir inventário JSON");
+
+    internal static string? ChooseInventoryPath(Window owner, string title)
     {
         OpenFileDialog dialog = new()
         {
-            Title = L("Abrir inventário JSON"),
+            Title = L(title),
             Filter = L("Inventário JSON (*.json)|*.json"),
             CheckFileExists = false,
             CheckPathExists = false,
@@ -22,7 +24,7 @@ public class UserDialogService
             Multiselect = false,
             AddToRecent = false
         };
-        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
     }
 
     public virtual string? ChooseExportPath(string title, string defaultFileName, string filter)
