@@ -101,7 +101,7 @@ A vista anterior permanece **apenas na memória desta sessão**. Regressar ao sc
 
 São aceites relatórios completos do **schema v8**, incluindo resultados parciais. Um JSON inválido ou de uma versão incompatível não substitui o inventário aberto. Consulte os [limites da leitura offline](docs/TECHNICAL_LIMITS.md#consulta-offline-de-inventários).
 
-As exportações do inventário aberto e da respetiva topologia pedem outro destino se escolher o próprio ficheiro de origem. Isto também vale para o relatório de suporte: apesar de ter a extensão `.json`, não substitui um inventário.
+As exportações do inventário aberto e da respetiva topologia recusam o mesmo **caminho de origem**, mesmo que varie a capitalização ou inclua `..`. A verificação compara caminhos, não a identidade física do ficheiro: não identifica todos os nomes alternativos do Windows, como os de pastas ligadas por *junction*. Para um relatório de suporte, escolha sempre um novo nome: esse relatório também usa `.json`, mas não é um inventário.
 
 ### Comparar dois scans guardados
 
