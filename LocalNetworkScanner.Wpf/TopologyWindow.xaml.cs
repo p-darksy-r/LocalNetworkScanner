@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LocalNetworkScanner.Core.Models;
+using LocalNetworkScanner.Core.Services;
 using LocalNetworkScanner.Wpf.Controls;
 using LocalNetworkScanner.Wpf.Infrastructure;
 using LocalNetworkScanner.Wpf.Services;
@@ -568,7 +569,7 @@ public partial class TopologyWindow : Window
 
     private static string L(string text) => LocalizationService.Translate(text);
 
-    private void OnExportTopologyPngClick(object sender, RoutedEventArgs e)
+    private async void OnExportTopologyPngClick(object sender, RoutedEventArgs e)
     {
         SaveFileDialog dialog = new()
         {
@@ -581,13 +582,17 @@ public partial class TopologyWindow : Window
         };
         try
         {
-            string? path = _viewModel.ChooseInventoryExportPath(() => dialog.ShowDialog(this) == true ? dialog.FileName : null,
-                SetTopologySummary);
-            if (path is null)
-                return;
-            TopologyViews.SelectedIndex = 0;
-            UpdateLayout();
-            TopologyGraph.ExportVisiblePng(path);
+            string path;
+            using (InventoryExportLease? lease = await _viewModel.ChooseInventoryExportDestinationAsync(
+                () => dialog.ShowDialog(this) == true ? dialog.FileName : null, SetTopologySummary))
+            {
+                if (lease is null || !IsLoaded)
+                    return;
+                path = lease.DestinationPath;
+                TopologyViews.SelectedIndex = 0;
+                UpdateLayout();
+                TopologyGraph.ExportVisiblePng(path);
+            }
             MessageBox.Show(
                 this,
                 L($"Mapa guardado em:\n{path}"),

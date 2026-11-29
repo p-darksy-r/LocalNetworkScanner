@@ -1931,12 +1931,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (visible.Length == 0)
             return;
 
-        string? path = ChooseInventoryExportPath(
+        using InventoryExportLease? lease = await ChooseInventoryExportDestinationAsync(
             VisibleCsvExportLabel,
             BuildExportFileName("csv"),
             L("Ficheiro CSV (*.csv)|*.csv|Todos os ficheiros (*.*)|*.*"));
-        if (path is null)
+        if (lease is null)
             return;
+        string path = lease.DestinationPath;
 
         try
         {
@@ -1955,12 +1956,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (result is null)
             return;
 
-        string? path = ChooseInventoryExportPath(
+        using InventoryExportLease? lease = await ChooseInventoryExportDestinationAsync(
             "Exportar relatório JSON",
             BuildExportFileName("json"),
             "Ficheiro JSON (*.json)|*.json|Todos os ficheiros (*.*)|*.*");
-        if (path is null)
+        if (lease is null)
             return;
+        string path = lease.DestinationPath;
 
         try
         {
@@ -1979,12 +1981,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (result is null)
             return;
 
-        string? path = ChooseInventoryExportPath(
+        using InventoryExportLease? lease = await ChooseInventoryExportDestinationAsync(
             "Exportar relatório HTML",
             BuildExportFileName("html"),
             "Página HTML (*.html)|*.html|Todos os ficheiros (*.*)|*.*");
-        if (path is null)
+        if (lease is null)
             return;
+        string path = lease.DestinationPath;
 
         try
         {
@@ -2003,12 +2006,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (result is null)
             return;
 
-        string? path = ChooseInventoryExportPath(
+        using InventoryExportLease? lease = await ChooseInventoryExportDestinationAsync(
             "Guardar relatório de suporte",
             $"relatorio-suporte-{DateTime.Now:yyyyMMdd-HHmm}.json",
             "Relatório de suporte JSON (*.json)|*.json|Todos os ficheiros (*.*)|*.*");
-        if (path is null)
+        if (lease is null)
             return;
+        string path = lease.DestinationPath;
 
         try
         {
@@ -2029,12 +2033,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (result is null || map is null)
             return;
 
-        string? path = ChooseInventoryExportPath(
+        using InventoryExportLease? lease = await ChooseInventoryExportDestinationAsync(
             L("Guardar topologia em GraphML"),
             BuildExportFileName("graphml"),
             L("Mapa GraphML (*.graphml)|*.graphml|Todos os ficheiros (*.*)|*.*"));
-        if (path is null)
+        if (lease is null)
             return;
+        string path = lease.DestinationPath;
 
         try
         {

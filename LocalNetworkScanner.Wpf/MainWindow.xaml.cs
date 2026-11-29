@@ -386,7 +386,7 @@ public partial class MainWindow : Window
     {
         if (_comparisonWindow is null)
         {
-            _comparisonWindow = new ComparisonWindow { Owner = this };
+            _comparisonWindow = new ComparisonWindow(ViewModel.InventorySources) { Owner = this };
             _comparisonWindow.Closed += (_, _) => _comparisonWindow = null;
             _comparisonWindow.Show();
             return;

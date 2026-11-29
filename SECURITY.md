@@ -4,7 +4,7 @@
 
 ## Versões suportadas
 
-A linha de código atual é `1.8.x`. As linhas anteriores são históricas e não devem ser usadas como builds de produção. A versão `1.8.0` identifica o código-fonte, não uma distribuição de binários oficiais; builds locais, forks e tags não são, por si só, releases instaláveis. A prerelease pública `v1.4.0` conserva o título histórico `Private QA (NotSigned)`, mas continua a ser apenas evidência de validação sem Authenticode, não uma distribuição de produção. Atualmente não existe uma release assinada e suportada para produção.
+A linha de código atual é `1.8.x`. As linhas anteriores são históricas e não devem ser usadas como builds de produção. A versão `1.8.1` identifica o código-fonte, não uma distribuição de binários oficiais; builds locais, forks e tags não são, por si só, releases instaláveis. A prerelease pública `v1.4.0` conserva o título histórico `Private QA (NotSigned)`, mas continua a ser apenas evidência de validação sem Authenticode, não uma distribuição de produção. Atualmente não existe uma release assinada e suportada para produção.
 
 ## Comunicar uma vulnerabilidade
 

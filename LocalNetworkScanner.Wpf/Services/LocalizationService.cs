@@ -56,7 +56,8 @@ public static class LocalizationService
             ["Sem alteração"] = "Unchanged",
             ["Exportar diferenças visíveis para CSV, pela ordem da grelha"] = "Export visible differences as CSV, in grid order",
             ["Ficheiro CSV (*.csv)|*.csv"] = "CSV file (*.csv)|*.csv",
-            ["Escolhe um destino diferente dos dois inventários JSON."] = "Choose a destination other than the two JSON inventories.",
+            ["Escolhe um destino diferente dos inventários JSON abertos."] = "Choose a destination other than the open JSON inventories.",
+            [InventoryExportSession.CannotVerify] = "Export cancelled: file identity could not be verified. Check permissions and reopen any inventories that were moved or replaced.",
             ["Escolhe um destino diferente do inventário JSON aberto. O ficheiro original não foi alterado."] =
                 "Choose a destination other than the open JSON inventory. The original file was not changed.",
             ["Escolhe um ficheiro de destino com a extensão .csv."] = "Choose a destination file with the .csv extension.",

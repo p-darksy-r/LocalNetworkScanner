@@ -4378,6 +4378,12 @@ List<(string Name, Func<Task> Run)> tests =
     ("Comparison search preserves numeric before/after IP ordering in the grid and CSV", () => RunOnStaAsync(ComparisonCsvTests.SearchAndSortCsvAsync)),
     ("Offline inventory exports protect the open JSON across dialogs and archive switches",
         () => RunOnStaAsync(() => OfflineExportProtectionTests.ProtectsOpenSourceAsync(CreateTopologyExportResult()))),
+    ("Windows offline export rejects hard links, junction paths and available short names, but allows identical copies",
+        () => RunOnStaAsync(() => WindowsInventoryAliasTests.OfflineAsync(CreateTopologyExportResult()))),
+    ("Windows comparison export rejects CSV hard links to either JSON inventory",
+        () => RunOnStaAsync(() => WindowsInventoryAliasTests.ComparisonAsync(CreateTopologyExportResult()))),
+    ("Windows export lease prevents source replacement until it is disposed",
+        () => WindowsInventoryAliasTests.LeaseLifetimeAsync(CreateTopologyExportResult())),
     ("Offline inventory reopens v8 data and the exact saved map", async () =>
     {
         using TemporaryTestFile report = new("inventory.json");

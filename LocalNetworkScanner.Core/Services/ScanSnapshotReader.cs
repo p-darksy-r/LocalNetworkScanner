@@ -44,6 +44,7 @@ public sealed class ScanSnapshotReader
         cancellationToken.ThrowIfCancellationRequested();
         string fullPath = GetLocalPath(path);
         byte[] bytes;
+        InventoryFileSource source;
         await using (FileStream input = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
             bufferSize: 16_384, FileOptions.Asynchronous | FileOptions.SequentialScan))
         {
@@ -52,19 +53,22 @@ public sealed class ScanSnapshotReader
                 throw new InvalidDataException(InvalidLengthMessage);
             bytes = new byte[(int)length];
             await input.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            // Using the same handle binds this identity to the bytes we actually parsed.
+            source = InventoryFileSource.Capture(fullPath, input.SafeFileHandle);
         }
 
-        return await Task.Run(() => Parse(bytes, cancellationToken), cancellationToken).ConfigureAwait(false);
+        OfflineScanSnapshot snapshot = await Task.Run(() => Parse(bytes, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return snapshot with { Source = source };
     }
 
-    private static string GetLocalPath(string path)
+    internal static string GetLocalPath(string path)
     {
         string fullPath = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows())
         {
             string root = Path.GetPathRoot(fullPath)!;
             if (root.Length != 3 || !char.IsAsciiLetter(root[0]) || root[1] != ':' ||
-                fullPath.AsSpan(root.Length).Contains(':') ||
+                !InventoryFileSource.IsRegularWindowsPath(fullPath) ||
                 new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
                 throw new InvalidDataException(LocalFileRequiredMessage);
         }

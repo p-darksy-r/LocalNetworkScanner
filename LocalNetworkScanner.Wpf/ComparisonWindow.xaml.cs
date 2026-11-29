@@ -16,10 +16,13 @@ public partial class ComparisonWindow : Window
 {
     private bool _countAnnouncementPending;
 
-    public ScanComparisonViewModel Model { get; } = new();
+    public ScanComparisonViewModel Model { get; }
 
-    public ComparisonWindow()
+    public ComparisonWindow() : this(new InventoryExportSession()) { }
+
+    internal ComparisonWindow(InventoryExportSession sources)
     {
+        Model = new ScanComparisonViewModel(sources);
         InitializeComponent();
         DataContext = Model;
         LocalizationService.LanguageChanged += OnLanguageChanged;
@@ -163,7 +166,7 @@ public partial class ComparisonWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        Model.Cancel();
+        Model.CloseComparison();
         LocalizationService.LanguageChanged -= OnLanguageChanged;
         Model.PropertyChanged -= OnStateChanged;
         base.OnClosed(e);

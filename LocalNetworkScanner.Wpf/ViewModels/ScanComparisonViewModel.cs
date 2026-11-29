@@ -15,6 +15,12 @@ namespace LocalNetworkScanner.Wpf.ViewModels;
 /// <summary>A read-only comparison. It does not hold the live scan or any network services.</summary>
 public sealed class ScanComparisonViewModel : ObservableObject
 {
+    private readonly InventoryExportSession _sources;
+
+    public ScanComparisonViewModel() : this(new InventoryExportSession()) { }
+
+    internal ScanComparisonViewModel(InventoryExportSession sources) => _sources = sources;
+
     private CancellationTokenSource? _operation;
     private string _beforePath = string.Empty;
     private string _afterPath = string.Empty;
@@ -147,10 +153,12 @@ public sealed class ScanComparisonViewModel : ObservableObject
                 OfflineScanSnapshot before = await ReadSideAsync(reader, beforePath, "Antes", reading.Token).ConfigureAwait(false);
                 OfflineScanSnapshot after = await ReadSideAsync(reader, afterPath, "Depois", reading.Token).ConfigureAwait(false);
                 ScanComparisonResult result = new ScanComparisonService().Compare(before, after, reading.Token);
-                return (Result: result, Before: ScanStamp.From(before.Result), After: ScanStamp.From(after.Result));
+                return (Result: result, Before: ScanStamp.From(before.Result), After: ScanStamp.From(after.Result),
+                    BeforeSource: before.Source, AfterSource: after.Source);
             }, reading.Token);
             reading.Token.ThrowIfCancellationRequested();
             Result = data.Result;
+            (_sources.Before, _sources.After) = (data.BeforeSource, data.AfterSource);
             _beforeStamp = data.Before;
             _afterStamp = data.After;
             _allRows = [.. Result.Rows.Select(row => new ComparisonDisplayRow(row))];
@@ -222,16 +230,10 @@ public sealed class ScanComparisonViewModel : ObservableObject
         try
         {
             writing.Token.ThrowIfCancellationRequested();
-            string? path = chooseDestination();
-            if (string.IsNullOrWhiteSpace(path))
+            using InventoryExportLease? lease = await _sources.ChooseAsync(chooseDestination, writing.Token);
+            if (lease is null)
                 return;
-            string destination = Path.GetFullPath(path);
-            if (string.Equals(destination, Path.GetFullPath(BeforePath), StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(destination, Path.GetFullPath(AfterPath), StringComparison.OrdinalIgnoreCase))
-            {
-                _status = "Escolhe um destino diferente dos dois inventários JSON.";
-                return;
-            }
+            string destination = lease.DestinationPath;
             if (!string.Equals(Path.GetExtension(destination), ".csv", StringComparison.OrdinalIgnoreCase))
             {
                 _status = "Escolhe um ficheiro de destino com a extensão .csv.";
@@ -241,6 +243,10 @@ public sealed class ScanComparisonViewModel : ObservableObject
             OnPropertyChanged(nameof(Status));
             await Task.Run(() => new ExportService().ExportComparisonCsvAsync(differences, destination, writing.Token), writing.Token);
             _status = "Diferenças guardadas em CSV.";
+        }
+        catch (InventoryExportProtectionException exception)
+        {
+            _status = exception.IsSameFile ? "Escolhe um destino diferente dos inventários JSON abertos." : InventoryExportSession.CannotVerify;
         }
         catch (OperationCanceledException)
         {
@@ -264,6 +270,12 @@ public sealed class ScanComparisonViewModel : ObservableObject
         or System.Runtime.InteropServices.ExternalException;
 
     public void Cancel() => _operation?.Cancel();
+
+    internal void CloseComparison()
+    {
+        Cancel();
+        (_sources.Before, _sources.After) = (null, null);
+    }
 
     public void RefreshLanguage()
     {
@@ -314,6 +326,7 @@ public sealed class ScanComparisonViewModel : ObservableObject
 
     private void ClearResult()
     {
+        (_sources.Before, _sources.After) = (null, null);
         Result = null;
         _errorSide = null;
         _beforeStamp = _afterStamp = null;

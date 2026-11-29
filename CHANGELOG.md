@@ -6,6 +6,10 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-11-29
+
+- As exportações da app Windows reconhecem os JSON abertos pela identidade do ficheiro no volume, mesmo através de hard links, junções ou nomes curtos. A janela principal e a comparação partilham a proteção. Se uma origem mudou ou não puder ser verificada, nenhum resultado é gravado.
+
 ## [1.8.0] - 2026-11-29
 
 - Pesquisa por IP, MAC, nome, fabricante ou modelo nos dois lados da comparação offline. O filtro de estado, a pesquisa e a ordenação mantêm-se alinhados com o CSV; os endereços IPv4 são ordenados numericamente.

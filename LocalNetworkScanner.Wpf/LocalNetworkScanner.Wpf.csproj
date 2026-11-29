@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LocalNetworkScanner.Core\LocalNetworkScanner.Core.csproj" />
+    <InternalsVisibleTo Include="LocalNetworkScanner.Tests" />
   </ItemGroup>
 
   <ItemGroup>
