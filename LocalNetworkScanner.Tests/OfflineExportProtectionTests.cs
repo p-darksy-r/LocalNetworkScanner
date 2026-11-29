@@ -48,7 +48,12 @@ internal static class OfflineExportProtectionTests
         dialogs.PickPath = _ => first.Path;
         await model.ExportSupportJsonCommand.ExecuteAsync();
         using (JsonDocument support = JsonDocument.Parse(await File.ReadAllBytesAsync(first.Path)))
-            Require(!support.RootElement.TryGetProperty("devices", out _), "The distinct destination should contain a support report.");
+        {
+            JsonElement root = support.RootElement;
+            Require(root.GetProperty("reportType").GetString() == "LocalNetworkScanner.Support" &&
+                root.GetProperty("devices").GetProperty("total").GetInt32() == fixture.Devices.Count,
+                "The distinct destination should contain a support report with the aggregate device count.");
+        }
         dialogs.PickPath = _ => second.Path;
         await model.ExportSupportJsonCommand.ExecuteAsync();
         byte[] afterSwitch = await File.ReadAllBytesAsync(second.Path);
