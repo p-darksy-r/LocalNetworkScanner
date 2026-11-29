@@ -174,6 +174,96 @@ internal static class ComparisonCsvTests
         }
     }
 
+    public static async Task SearchBothInventoriesAsync()
+    {
+        using TemporaryTestFile before = new("before.json");
+        using TemporaryTestFile after = new("after.json");
+        NetworkDevice old = Device(60, "OldAlias"), updated = Device(17, "NewAlias");
+        updated.MacAddress = old.MacAddress;
+        old.Hostname = "record-before.test";
+        updated.Hostname = "record-after.test";
+        old.FriendlyName = "Archive Printer";
+        updated.NetBiosName = "REVISED";
+        old.Manufacturer = "ExampleCorp";
+        updated.Model = "Press 2026";
+        var exporter = new ExportService();
+        await exporter.ExportJsonAsync(Inventory(old, Device(37, "Removed"), Device(50, "Untouched")), before.Path);
+        await exporter.ExportJsonAsync(Inventory(updated, Device(97, "Added"), Device(50, "Untouched")), after.Path);
+        ScanComparisonViewModel model = new();
+        await model.CompareFilesAsync(before.Path, after.Path);
+
+        var updatedRow = model.Rows.Single(row => row.Name == "NewAlias");
+        model.SelectedRow = model.Rows.Single(row => row.Name == "Removed");
+        foreach (string text in new[] {
+            "OldAlias newAlias", "archive REVISED", "record-before record-after",
+            "press EXAMPLEcorp 192.0.2.60 192.0.2.17",
+            "00:11:22:33:44:3C", "00-11-22-33-44-3c", "0011.2233.443C", "00112233443c"
+        })
+        {
+            model.SearchText = text;
+            Equal(true, model.HasSearchText);
+            Equal(updatedRow, model.Rows.Single());
+            Equal(updatedRow, model.SelectedRow);
+            Equal(1, model.VisibleDifferenceCount);
+        }
+        model.FilterIndex = 2; // Appeared: text alone matches, but this device changed.
+        Equal(0, model.Rows.Count);
+        Equal(null, model.SelectedRow);
+        Equal(false, model.CanExportCsv);
+        model.SearchText = "added";
+        Equal("Added", model.Rows.Single().Name);
+        model.SearchText = "added missing"; // All terms are required on the same device.
+        Equal(true, model.IsFilterEmpty);
+        Equal(0, model.Details.Count);
+        model.SearchText = string.Empty;
+        Equal(false, model.HasSearchText);
+        Equal("Added", model.Rows.Single().Name); // Clearing text leaves the category alone.
+        model.FilterIndex = 3;
+        model.SearchText = "001122334425"; // Removed device has no After observation.
+        Equal("Removed", model.Rows.Single().Name);
+        model.FilterIndex = 1;
+        model.SearchText = "untouched";
+        Equal("Untouched", model.Rows.Single().Name);
+        Equal(0, model.VisibleDifferenceCount);
+        Equal(false, model.CanExportCsv);
+    }
+
+    public static async Task SearchAndSortCsvAsync()
+    {
+        using TemporaryTestFile before = new("before.json");
+        using TemporaryTestFile after = new("after.json");
+        using TemporaryTestFile output = new("sorted.csv");
+        NetworkDevice low = Device(2, "Office B"), high = Device(100, "Office A"), mid = Device(10, "Office C");
+        NetworkDevice movedUp = Device(100, "Office B"), movedDown = Device(2, "Office A");
+        movedUp.MacAddress = low.MacAddress;
+        movedDown.MacAddress = high.MacAddress;
+        var exporter = new ExportService();
+        await exporter.ExportJsonAsync(Inventory(high, low, Device(20, "Removed"), mid, Device(8, "Office D")), before.Path);
+        mid.Firmware = "2";
+        await exporter.ExportJsonAsync(Inventory(movedDown, movedUp, Device(11, "Added"), mid, Device(8, "Office D")), after.Path);
+        ScanComparisonViewModel model = new();
+        DataGrid grid = new() { IsReadOnly = true, CanUserAddRows = false };
+        grid.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(ScanComparisonViewModel.Rows)) { Source = model });
+        await model.CompareFilesAsync(before.Path, after.Path);
+        model.FilterIndex = 1;
+        grid.Items.SortDescriptions.Add(new SortDescription(nameof(ComparisonDisplayRow.BeforeIpSortKey), ListSortDirection.Ascending));
+        IEnumerable<ComparisonDisplayRow> Items() => grid.Items.Cast<ComparisonDisplayRow>();
+        Sequence(["Added", "Office B", "Office D", "Office C", "Removed", "Office A"], Items().Select(row => row.Name));
+
+        model.SearchText = "office";
+        Equal(3, model.VisibleDifferenceCount);
+        Sequence(["Office B", "Office D", "Office C", "Office A"], Items().Select(row => row.Name));
+        await model.ExportVisibleCsvAsync(Items(), () => output.Path);
+        Sequence(["192.0.2.2", "192.0.2.10", "192.0.2.100"], ReadCsv(output.Path).Select(row => row[4]));
+        model.FilterIndex = 4;
+        Sequence(["Office B", "Office C", "Office A"], Items().Select(row => row.Name));
+        grid.Items.SortDescriptions.Clear();
+        grid.Items.SortDescriptions.Add(new SortDescription(nameof(ComparisonDisplayRow.AfterIpSortKey), ListSortDirection.Ascending));
+        model.SearchText = string.Empty;
+        model.FilterIndex = 1;
+        Sequence(["Removed", "Office A", "Office D", "Office C", "Added", "Office B"], Items().Select(row => row.Name));
+    }
+
     private static ScanComparisonResult Compare(NetworkDevice[] before, NetworkDevice[] after)
     {
         return new ScanComparisonService().Compare(Snapshot(before), Snapshot(after));

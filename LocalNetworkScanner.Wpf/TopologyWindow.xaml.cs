@@ -579,17 +579,18 @@ public partial class TopologyWindow : Window
             AddExtension = true,
             OverwritePrompt = true
         };
-        if (dialog.ShowDialog(this) != true)
-            return;
-
         try
         {
+            string? path = _viewModel.ChooseInventoryExportPath(() => dialog.ShowDialog(this) == true ? dialog.FileName : null,
+                SetTopologySummary);
+            if (path is null)
+                return;
             TopologyViews.SelectedIndex = 0;
             UpdateLayout();
-            TopologyGraph.ExportVisiblePng(dialog.FileName);
+            TopologyGraph.ExportVisiblePng(path);
             MessageBox.Show(
                 this,
-                L($"Mapa guardado em:\n{dialog.FileName}"),
+                L($"Mapa guardado em:\n{path}"),
                 L("Topologia exportada"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);

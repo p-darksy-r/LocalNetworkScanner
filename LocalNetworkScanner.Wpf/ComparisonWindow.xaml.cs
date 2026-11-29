@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
+using System.Windows.Threading;
 using LocalNetworkScanner.Wpf.Infrastructure;
 using LocalNetworkScanner.Wpf.Services;
 using LocalNetworkScanner.Wpf.ViewModels;
@@ -13,6 +14,8 @@ namespace LocalNetworkScanner.Wpf;
 
 public partial class ComparisonWindow : Window
 {
+    private bool _countAnnouncementPending;
+
     public ScanComparisonViewModel Model { get; } = new();
 
     public ComparisonWindow()
@@ -44,6 +47,21 @@ public partial class ComparisonWindow : Window
             AutomationPeer? peer = UIElementAutomationPeer.FromElement(ComparisonStatusText) ??
                 UIElementAutomationPeer.CreatePeerForElement(ComparisonStatusText);
             peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+        if (IsLoaded && e.PropertyName == nameof(Model.VisibleCountDescription) && !_countAnnouncementPending &&
+            AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            // Let the binding show the latest count before announcing it; coalesce rapid edits.
+            _countAnnouncementPending = true;
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+            {
+                _countAnnouncementPending = false;
+                if (!IsLoaded)
+                    return;
+                AutomationPeer? peer = UIElementAutomationPeer.FromElement(ComparisonVisibleCountText) ??
+                    UIElementAutomationPeer.CreatePeerForElement(ComparisonVisibleCountText);
+                peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }));
         }
     }
 
@@ -99,6 +117,14 @@ public partial class ComparisonWindow : Window
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Model.Cancel();
 
+    private void OnClearSearchClick(object sender, RoutedEventArgs e) => ClearSearch();
+
+    private void ClearSearch()
+    {
+        Model.SearchText = string.Empty;
+        ComparisonSearchTextBox.Focus();
+    }
+
     private async void OnExportCsvClick(object sender, RoutedEventArgs e)
     {
         try
@@ -116,10 +142,20 @@ public partial class ComparisonWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None || KeyboardInteractionGuard.ShouldDeferEscape(e))
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ComparisonSearchTextBox.Focus();
+            ComparisonSearchTextBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None ||
+            (!ComparisonSearchTextBox.IsKeyboardFocusWithin && KeyboardInteractionGuard.ShouldDeferEscape(e)))
             return;
         if (Model.IsBusy)
             Model.Cancel();
+        else if (Model.HasSearchText)
+            ClearSearch();
         else
             Close();
         e.Handled = true;

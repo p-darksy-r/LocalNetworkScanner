@@ -6,6 +6,11 @@ Todas as alterações relevantes deste projeto são registadas neste ficheiro. O
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
+- Pesquisa por IP, MAC, nome, fabricante ou modelo nos dois lados da comparação offline. O filtro de estado, a pesquisa e a ordenação mantêm-se alinhados com o CSV; os endereços IPv4 são ordenados numericamente.
+- Em consulta offline, as exportações do inventário e da topologia já não aceitam o caminho do próprio inventário aberto como destino.
+
 ## [1.7.0] - 2026-11-27
 
 - A janela de comparação offline exporta para CSV apenas as diferenças do filtro atual, na ordem da grelha. Cada campo alterado tem os valores Antes/Depois; para dispositivos que só aparecem num dos inventários, uma linha indica em que lado foram observados.

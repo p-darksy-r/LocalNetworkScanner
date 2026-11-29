@@ -12,17 +12,17 @@ namespace LocalNetworkScanner.Wpf.ViewModels;
 public sealed partial class MainViewModel
 {
     private CancellationTokenSource? _snapshotCancellation;
-    private string? _offlineFileName;
+    private string? _offlineSourcePath;
     private LiveScanView? _suspendedLiveView;
 
     public AsyncRelayCommand OpenSnapshotCommand { get; }
     public RelayCommand CloseSnapshotCommand { get; }
-    public bool IsOfflineSnapshot => _offlineFileName is not null;
+    public bool IsOfflineSnapshot => _offlineSourcePath is not null;
     public bool IsOpeningSnapshot => _snapshotCancellation is not null;
     public bool AllowLiveActions => !IsOfflineSnapshot && !IsOpeningSnapshot;
     public bool ShowOnboardingBanner => AllowLiveActions && IsOnboardingVisible;
     public string OfflineSnapshotSummary => !IsOfflineSnapshot || _lastResult is null ? string.Empty :
-        $"{_offlineFileName} · {_lastResult.NetworkInterface.NetworkCidr} · {_lastResult.CompletedAt.ToLocalTime():g}" +
+        $"{Path.GetFileName(_offlineSourcePath)} · {_lastResult.NetworkInterface.NetworkCidr} · {_lastResult.CompletedAt.ToLocalTime():g}" +
         (_lastResult.IsPartial ? $" · {L("Resultado parcial")}" : string.Empty);
 
     private bool CanOpenSnapshot() => !IsOpeningSnapshot && !IsScanning && !IsLoadingInterfaces &&
@@ -75,9 +75,10 @@ public sealed partial class MainViewModel
         NotifySnapshotStateChanged();
         try
         {
-            OfflineScanSnapshot snapshot = await new ScanSnapshotReader().ReadAsync(path, reading.Token);
+            string fullPath = Path.GetFullPath(path);
+            OfflineScanSnapshot snapshot = await new ScanSnapshotReader().ReadAsync(fullPath, reading.Token);
             reading.Token.ThrowIfCancellationRequested();
-            ApplySnapshot(snapshot, path);
+            ApplySnapshot(snapshot, fullPath);
         }
         finally
         {
@@ -93,7 +94,7 @@ public sealed partial class MainViewModel
         ClearResultsCore();
         SearchText = string.Empty;
         SelectedFilter = Filters[0];
-        _offlineFileName = Path.GetFileName(path);
+        _offlineSourcePath = path;
         _lastResult = snapshot.Result;
         IsScanConfigurationExpanded = false;
         ReplaceDevices(snapshot.Result.Devices);
@@ -114,10 +115,34 @@ public sealed partial class MainViewModel
             return;
 
         ClearResultsCore();
-        _offlineFileName = null;
+        _offlineSourcePath = null;
         liveView.Restore(this);
         _suspendedLiveView = null;
         NotifySnapshotStateChanged();
+    }
+
+    private string? ChooseInventoryExportPath(string title, string defaultName, string filter) =>
+        ChooseInventoryExportPath(() => _dialogs.ChooseExportPath(title, defaultName, filter));
+
+    internal string? ChooseInventoryExportPath(Func<string?> pickPath, Action<string>? reportBlocked = null)
+    {
+        // SaveFileDialog runs a nested dispatcher loop. Protect both the archive the export started from and
+        // any archive that became current while the picker was open. The output type alone isn't enough:
+        // support reports and full inventories both have a .json extension.
+        string? source = _offlineSourcePath;
+        string? destination = pickPath();
+        if (destination is null || (source is null && _offlineSourcePath is null))
+            return destination;
+
+        string fullPath = Path.GetFullPath(destination);
+        if (!string.Equals(fullPath, source, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(fullPath, _offlineSourcePath, StringComparison.OrdinalIgnoreCase))
+            return fullPath;
+
+        const string message = "Escolhe um destino diferente do inventário JSON aberto. O ficheiro original não foi alterado.";
+        StatusMessage = message;
+        reportBlocked?.Invoke(message);
+        return null;
     }
 
     // Keep the original rows, including draft metadata and partial results that may have no exportable result yet.

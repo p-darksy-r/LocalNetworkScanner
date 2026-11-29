@@ -11,7 +11,7 @@
         PreviewKeyDown="OnPreviewKeyDown" loc:LocalizationService.IsEnabled="True">
     <Grid Margin="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" MaxHeight="255" />
+            <RowDefinition Height="Auto" MaxHeight="220" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="3*" />
             <RowDefinition Height="8" />
@@ -57,8 +57,45 @@
                 <TextBlock Text="{Binding Warnings}" TextWrapping="Wrap" FontWeight="SemiBold" />
             </StackPanel>
         </ScrollViewer>
-        <DockPanel Grid.Row="1" Margin="0,6">
-            <ComboBox x:Name="ComparisonFilterCombo" DockPanel.Dock="Right" MinWidth="130"
+        <Grid Grid.Row="1" Margin="0,6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid>
+                <TextBox x:Name="ComparisonSearchTextBox" Padding="30,5,40,5" MaxLength="256"
+                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Pesquisar na comparação"
+                         AutomationProperties.HelpText="Ctrl+F para pesquisar nos dois inventários por nome, IP, MAC, fabricante ou modelo. Esc limpa a pesquisa."
+                         ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.HelpText)}" />
+                <TextBlock Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                           FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource TextSecondaryBrush}" Text="&#xE721;" />
+                <TextBlock Margin="30,0,40,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Text="Pesquisar na comparação">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=ComparisonSearchTextBox}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button x:Name="ClearComparisonSearchButton" Margin="0,0,2,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Style="{StaticResource IconButtonStyle}" Click="OnClearSearchClick" IsEnabled="{Binding HasSearchText}"
+                        ToolTip="Limpar pesquisa" AutomationProperties.Name="Limpar pesquisa"
+                        AutomationProperties.HelpText="Remove o texto usado para filtrar os dispositivos.">
+                    <TextBlock Style="{StaticResource IconGlyphStyle}" Text="&#xE711;" />
+                </Button>
+            </Grid>
+            <ComboBox x:Name="ComparisonFilterCombo" Grid.Column="1" MinWidth="130" Margin="6,0"
                       SelectedIndex="{Binding FilterIndex, Mode=TwoWay}" AutomationProperties.Name="Filtrar comparação">
                 <ComboBoxItem Content="Só diferenças" />
                 <ComboBoxItem Content="Todos os dispositivos" />
@@ -67,14 +104,19 @@
                 <ComboBoxItem Content="Mudaram" />
                 <ComboBoxItem Content="Sem alteração" />
             </ComboBox>
-            <Button x:Name="ExportComparisonCsvButton" DockPanel.Dock="Right" Margin="0,0,6,0"
+            <Button x:Name="ExportComparisonCsvButton" Grid.Column="2"
                     Style="{StaticResource CompactButtonStyle}"
                     Content="{Binding VisibleDifferenceCount, Converter={StaticResource LocalizedFormatConverter}, ConverterParameter=CSV (|)|N0}"
                     IsEnabled="{Binding CanExportCsv}" Click="OnExportCsvClick"
                     ToolTip="{Binding ExportCsvLabel}" ToolTipService.ShowOnDisabled="True"
                     AutomationProperties.Name="{Binding ExportCsvLabel}" />
-            <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
-        </DockPanel>
+            <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,4,0,0">
+                <TextBlock x:Name="ComparisonVisibleCountText" DockPanel.Dock="Right" Margin="8,0,0,0"
+                           VerticalAlignment="Center" Text="{Binding VisibleCountDescription}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </DockPanel>
+        </Grid>
         <DataGrid Grid.Row="2" x:Name="ComparisonDevicesGrid" ItemsSource="{Binding Rows}"
                   SelectedItem="{Binding SelectedRow, Mode=TwoWay}" AutoGenerateColumns="False"
                   IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
@@ -82,14 +124,14 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Estado" Width="105" Binding="{Binding Status}" />
                 <DataGridTextColumn Header="Dispositivo" Width="*" MinWidth="90" Binding="{Binding Name}" />
-                <DataGridTextColumn Header="IP antes" Width="118" Binding="{Binding BeforeIp}" />
-                <DataGridTextColumn Header="IP depois" Width="118" Binding="{Binding AfterIp}" />
+                <DataGridTextColumn Header="IP antes" Width="118" Binding="{Binding BeforeIp}" SortMemberPath="BeforeIpSortKey" />
+                <DataGridTextColumn Header="IP depois" Width="118" Binding="{Binding AfterIp}" SortMemberPath="AfterIpSortKey" />
                 <DataGridTextColumn Header="Associação" Width="125" Binding="{Binding Match}" />
             </DataGrid.Columns>
         </DataGrid>
-        <TextBlock Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+        <TextBlock x:Name="ComparisonEmptyMessageText" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                    Visibility="{Binding IsFilterEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
-                   Text="Nenhum dispositivo nesta categoria." Foreground="{DynamicResource TextSecondaryBrush}" />
+                   Text="{Binding EmptyMessage}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
         <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                       Background="{DynamicResource BorderBrush}" ResizeDirection="Rows" ShowsPreview="True"
                       AutomationProperties.Name="Ajustar área de detalhes" />

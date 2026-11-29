@@ -44,6 +44,11 @@ public static class LocalizationService
             ["Comparar"] = "Compare",
             ["Cancelar"] = "Cancel",
             ["Filtrar comparação"] = "Filter comparison",
+            ["Pesquisar na comparação"] = "Search comparison",
+            ["Ctrl+F para pesquisar nos dois inventários por nome, IP, MAC, fabricante ou modelo. Esc limpa a pesquisa."] =
+                "Press Ctrl+F to search both inventories by name, IP, MAC, manufacturer or model. Press Esc to clear the search.",
+            ["Visíveis: {0:N0} de {1:N0}"] = "Showing {0:N0} of {1:N0}",
+            ["Nenhum dispositivo corresponde à pesquisa nesta categoria."] = "No devices match your search in this category.",
             ["Só diferenças"] = "Differences only",
             ["Apareceram"] = "Appeared",
             ["Desapareceram"] = "Disappeared",
@@ -52,6 +57,8 @@ public static class LocalizationService
             ["Exportar diferenças visíveis para CSV, pela ordem da grelha"] = "Export visible differences as CSV, in grid order",
             ["Ficheiro CSV (*.csv)|*.csv"] = "CSV file (*.csv)|*.csv",
             ["Escolhe um destino diferente dos dois inventários JSON."] = "Choose a destination other than the two JSON inventories.",
+            ["Escolhe um destino diferente do inventário JSON aberto. O ficheiro original não foi alterado."] =
+                "Choose a destination other than the open JSON inventory. The original file was not changed.",
             ["Escolhe um ficheiro de destino com a extensão .csv."] = "Choose a destination file with the .csv extension.",
             ["A exportar as diferenças visíveis…"] = "Exporting visible differences…",
             ["Diferenças guardadas em CSV."] = "Differences saved as CSV.",

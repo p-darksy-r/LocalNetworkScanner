@@ -2,7 +2,7 @@
 
 # Local Network Scanner
 
-[![Source v1.7.0](https://img.shields.io/badge/source-v1.7.0-475569)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.7.0)
+[![Source v1.8.0](https://img.shields.io/badge/source-v1.8.0-475569)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.8.0)
 [![QA v1.4.0](https://img.shields.io/badge/QA-v1.4.0-2563eb)](https://github.com/p-darksy-r/LocalNetworkScanner/tree/v1.4.0)
 ![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e)](https://github.com/p-darksy-r/LocalNetworkScanner/blob/main/LICENSE)
@@ -11,7 +11,7 @@
 
 Scanner de redes locais para Windows com uma UI WPF simples, uma CLI para automação, diagnósticos acionáveis e topologia opcional. O programa separa observações diretas, dados fornecidos pela infraestrutura e inferências, para que um resultado provável nunca seja apresentado como facto confirmado.
 
-> **Estado de distribuição:** o repositório é público, mas todos os binários publicados atualmente continuam sem assinatura Authenticode. A `v1.7.0` é a tag de código-fonte mais recente e não possui GitHub Release nem novos assets; a `v1.4.0` continua a ser a prerelease de QA mais recente, com o título histórico `Private QA (NotSigned)`. Atualmente nenhuma release está marcada como `Latest` e nenhuma deve ser tratada como distribuição de produção.
+> **Estado de distribuição:** o repositório é público, mas todos os binários publicados atualmente continuam sem assinatura Authenticode. A `v1.8.0` é a tag de código-fonte mais recente e não possui GitHub Release nem novos assets; a `v1.4.0` continua a ser a prerelease de QA mais recente, com o título histórico `Private QA (NotSigned)`. Atualmente nenhuma release está marcada como `Latest` e nenhuma deve ser tratada como distribuição de produção.
 >
 > Em 27-08-2026, a SignPath informou por escrito que este projeto seria provavelmente problemático para o programa gratuito SignPath Foundation devido à sua natureza de scanner de rede e enumeração de portas/serviços, recomendando não submeter o estado atual. Isto não é uma rejeição formal nem uma aprovação: não existe integração SignPath, nem release assinada pela Foundation. As funcionalidades de diagnóstico permanecem porque são parte legítima do produto; se no futuro for escolhida a SignPath, a via indicada pela própria resposta é uma subscrição regular com certificado próprio. Consulte a [Code signing policy](CODE_SIGNING_POLICY.md) e o [guia técnico de assinatura](docs/SIGNING.md).
 >
@@ -101,6 +101,8 @@ A vista anterior permanece **apenas na memória desta sessão**. Regressar ao sc
 
 São aceites relatórios completos do **schema v8**, incluindo resultados parciais. Um JSON inválido ou de uma versão incompatível não substitui o inventário aberto. Consulte os [limites da leitura offline](docs/TECHNICAL_LIMITS.md#consulta-offline-de-inventários).
 
+As exportações do inventário aberto e da respetiva topologia pedem outro destino se escolher o próprio ficheiro de origem. Isto também vale para o relatório de suporte: apesar de ter a extensão `.json`, não substitui um inventário.
+
 ### Comparar dois scans guardados
 
 1. Abra **Comparar inventários JSON** (`Ctrl+Shift+O`). Não precisa de iniciar um scan nem de fechar o inventário que está a consultar.
@@ -110,6 +112,8 @@ São aceites relatórios completos do **schema v8**, incluindo resultados parcia
 A comparação mostra diferenças de endereço, nome, fabricante, modelo, firmware, portas e serviços observados. Se os relatórios tiverem essa informação, também mostra mudanças na VLAN, na porta do switch ou no ponto de acesso Wi-Fi registados. Latência, notas pessoais ou uma lista de portas que apenas mudou de ordem não contam como alterações.
 
 Por exemplo, se uma impressora passar de `192.168.1.20` para `192.168.1.45` e mantiver um MAC único, aparece como **alterada**, com os dois IPs. Se o mesmo IP surgir com **dois MACs válidos diferentes**, o IP por si só não une os registos. A comparação indica se a associação foi feita por MAC ou apenas por IP.
+
+**Pesquisar na comparação:** prima `Ctrl+F` e escreva o IP, MAC, nome, fabricante ou modelo. Todos os termos têm de corresponder ao mesmo dispositivo, mas podem vir de lados diferentes: `192.168.1.20 impressora` encontra o IP antigo mesmo que o nome «impressora» só apareça no segundo scan. A pesquisa combina-se com o filtro de estado; **×** ou `Esc` limpa o texto sem mudar o filtro. Clique em **IP antes** ou **IP depois** para ordenar numericamente (por exemplo, `.2`, `.10`, `.100`). O CSV respeita a pesquisa e essa ordenação.
 
 «Desapareceu» significa **não observado no segundo ficheiro**, não que o dispositivo esteja desligado. Diferenças no intervalo, no perfil ou na conclusão dos scans também podem explicar ausências e serviços que só aparecem de um lado. A comparação é local e não altera os ficheiros, o scan aberto nem as notas por guardar.
 

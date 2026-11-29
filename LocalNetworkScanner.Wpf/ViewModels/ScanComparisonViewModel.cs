@@ -1,8 +1,12 @@
 // Copyright (c) 2026 p-darksy-r and Local Network Scanner. Licensed under the MIT License.
 
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
+using System.Text;
 using LocalNetworkScanner.Core.Models;
 using LocalNetworkScanner.Core.Services;
+using LocalNetworkScanner.Core.Utilities;
 using LocalNetworkScanner.Wpf.Infrastructure;
 using LocalNetworkScanner.Wpf.Services;
 
@@ -17,17 +21,40 @@ public sealed class ScanComparisonViewModel : ObservableObject
     private string _status = "Escolhe os inventários Antes e Depois.";
     private string? _errorSide;
     private int _filterIndex;
+    private string _searchText = string.Empty;
+    private DeviceSearchQuery _query = new(string.Empty);
+    private readonly VisibleRows _visible = [];
+    private CompositeFormat _visibleCountFormat = CreateVisibleCountFormat();
     private ComparisonDisplayRow? _selectedRow;
     private ComparisonDisplayRow[] _allRows = [];
     private ScanStamp? _beforeStamp;
     private ScanStamp? _afterStamp;
 
     public ScanComparisonResult? Result { get; private set; }
-    public IReadOnlyList<ComparisonDisplayRow> Rows { get; private set; } = [];
+    public IReadOnlyList<ComparisonDisplayRow> Rows => _visible;
     public bool IsBusy => _operation is not null;
     public bool CanChoose => !IsBusy;
     public bool CanCompare => CanChoose && BeforePath.Length > 0 && AfterPath.Length > 0;
     public bool IsFilterEmpty => Result is not null && Rows.Count == 0;
+    public string EmptyMessage => _query.IsEmpty ? L("Nenhum dispositivo nesta categoria.")
+        : L("Nenhum dispositivo corresponde à pesquisa nesta categoria.");
+    public string VisibleCountDescription => Result is null ? string.Empty
+        : string.Format(LocalizationService.CurrentCulture, _visibleCountFormat, Rows.Count, _allRows.Length);
+
+    private static CompositeFormat CreateVisibleCountFormat() => CompositeFormat.Parse(L("Visíveis: {0:N0} de {1:N0}"));
+    public bool HasSearchText => _searchText.Length != 0;
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (!SetProperty(ref _searchText, value ?? string.Empty))
+                return;
+            _query = new(_searchText);
+            OnPropertyChanged(nameof(HasSearchText));
+            RefreshRows();
+        }
+    }
     public int VisibleDifferenceCount { get; private set; }
     public bool CanExportCsv => !IsBusy && VisibleDifferenceCount > 0;
     public string ExportCsvLabel =>
@@ -240,6 +267,7 @@ public sealed class ScanComparisonViewModel : ObservableObject
 
     public void RefreshLanguage()
     {
+        _visibleCountFormat = CreateVisibleCountFormat();
         foreach (ComparisonDisplayRow row in Rows)
             row.RefreshLanguage();
         OnAllPropertiesChanged();
@@ -247,27 +275,42 @@ public sealed class ScanComparisonViewModel : ObservableObject
 
     private void RefreshRows()
     {
-        Rows = FilterIndex switch
+        bool InCategory(ComparisonStatus status) => FilterIndex switch
         {
-            1 => _allRows,
-            2 => Filter(ComparisonStatus.Appeared),
-            3 => Filter(ComparisonStatus.Disappeared),
-            4 => Filter(ComparisonStatus.Changed),
-            5 => Filter(ComparisonStatus.Unchanged),
-            _ => _allRows.Where(row => row.Entry.Status != ComparisonStatus.Unchanged).ToArray()
+            1 => true,
+            2 => status == ComparisonStatus.Appeared,
+            3 => status == ComparisonStatus.Disappeared,
+            4 => status == ComparisonStatus.Changed,
+            5 => status == ComparisonStatus.Unchanged,
+            _ => status != ComparisonStatus.Unchanged
         };
         ComparisonDisplayRow? previous = SelectedRow;
+        _visible.Replace(_allRows.Where(row => InCategory(row.Entry.Status) && (_query.IsEmpty || row.Matches(_query))));
         VisibleDifferenceCount = Rows.Count(row => row.Entry.Status != ComparisonStatus.Unchanged);
-        OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(IsFilterEmpty));
+        OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(VisibleCountDescription));
         OnPropertyChanged(nameof(VisibleDifferenceCount));
         OnPropertyChanged(nameof(CanExportCsv));
         OnPropertyChanged(nameof(ExportCsvLabel));
         SelectedRow = previous is not null && Rows.Contains(previous) ? previous : Rows.Count > 0 ? Rows[0] : null;
     }
 
-    private ComparisonDisplayRow[] Filter(ComparisonStatus status) =>
-        _allRows.Where(row => row.Entry.Status == status).ToArray();
+    // Replacing ItemsSource makes DataGrid discard the user's column sort. Keep it stable and
+    // notify just once, even when a query matches thousands of devices.
+    private sealed class VisibleRows : ObservableCollection<ComparisonDisplayRow>
+    {
+        public void Replace(IEnumerable<ComparisonDisplayRow> rows)
+        {
+            CheckReentrancy();
+            Items.Clear();
+            foreach (ComparisonDisplayRow row in rows)
+                Items.Add(row);
+            OnPropertyChanged(new(nameof(Count)));
+            OnPropertyChanged(new("Item[]"));
+            OnCollectionChanged(new(NotifyCollectionChangedAction.Reset));
+        }
+    }
 
     private void ClearResult()
     {
@@ -275,7 +318,9 @@ public sealed class ScanComparisonViewModel : ObservableObject
         _errorSide = null;
         _beforeStamp = _afterStamp = null;
         _allRows = [];
-        Rows = [];
+        _visible.Replace([]);
+        _searchText = string.Empty;
+        _query = new(string.Empty);
         VisibleDifferenceCount = 0;
         SelectedRow = null;
     }
@@ -319,8 +364,26 @@ public sealed class ComparisonDisplayRow(DeviceComparisonRow entry) : Observable
     public DeviceComparisonRow Entry { get; } = entry;
     public string Status => StatusText(Entry.Status);
     public string Name => ScanComparisonViewModel.Preview((Entry.After ?? Entry.Before)?.IdentityDisplay);
-    public string BeforeIp => Entry.Before?.IpAddressText ?? "—";
-    public string AfterIp => Entry.After?.IpAddressText ?? "—";
+    public string BeforeIp { get; } = entry.Before?.IpAddressText ?? "—";
+    public string AfterIp { get; } = entry.After?.IpAddressText ?? "—";
+    public long BeforeIpSortKey { get; } = entry.Before is { } before ? IpAddressHelper.ToUInt32(before.IpAddress) : -1L;
+    public long AfterIpSortKey { get; } = entry.After is { } after ? IpAddressHelper.ToUInt32(after.IpAddress) : -1L;
+    private readonly string? _beforeMac = Normalize(entry.Before?.MacAddress);
+    private readonly string? _afterMac = Normalize(entry.After?.MacAddress);
+
+    internal bool Matches(DeviceSearchQuery query) => query.MatchesAll(MatchesTerm);
+
+    private bool MatchesTerm(string term, string? mac) =>
+        (mac is not null && (mac == _beforeMac || mac == _afterMac)) ||
+        InObservation(Entry.Before, BeforeIp, term) || InObservation(Entry.After, AfterIp, term);
+
+    private static bool InObservation(NetworkDevice? device, string ip, string term) => device is not null &&
+        (Contains(ip, term) || Contains(device.MacAddress, term) || Contains(device.Alias, term) ||
+        Contains(device.Hostname, term) || Contains(device.FriendlyName, term) || Contains(device.NetBiosName, term) ||
+        Contains(device.Manufacturer, term) || Contains(device.Model, term));
+
+    private static bool Contains(string? value, string term) => value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+    private static string? Normalize(string? mac) => MacAddressService.TryNormalizeDeviceAddress(mac, out string value) ? value : null;
     public string Match => ScanComparisonViewModel.L(Entry.Match switch
     {
         ComparisonMatch.UniqueMac => "MAC único",

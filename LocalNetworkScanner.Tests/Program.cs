@@ -4374,6 +4374,10 @@ List<(string Name, Func<Task> Run)> tests =
     ("Comparison CSV preserves full set differences beyond the preview limits", ComparisonCsvTests.FullValuesAsync),
     ("Comparison CSV leaves existing files intact on no changes, cancellation or write failure", ComparisonCsvTests.AtomicOutputAsync),
     ("Comparison CSV captures the filtered and sorted WPF grid before the save dialog", () => RunOnStaAsync(ComparisonCsvTests.VisibleGridAsync)),
+    ("Comparison search matches combined identity terms on both sides and respects the category", () => RunOnStaAsync(ComparisonCsvTests.SearchBothInventoriesAsync)),
+    ("Comparison search preserves numeric before/after IP ordering in the grid and CSV", () => RunOnStaAsync(ComparisonCsvTests.SearchAndSortCsvAsync)),
+    ("Offline inventory exports protect the open JSON across dialogs and archive switches",
+        () => RunOnStaAsync(() => OfflineExportProtectionTests.ProtectsOpenSourceAsync(CreateTopologyExportResult()))),
     ("Offline inventory reopens v8 data and the exact saved map", async () =>
     {
         using TemporaryTestFile report = new("inventory.json");
@@ -4874,6 +4878,7 @@ List<(string Name, Func<Task> Run)> tests =
         LocalizationService.SetLanguage("pt-PT", notify: false);
         Equal("pt-PT", LocalizationService.CurrentTag);
         Equal("Abrir topologia do scan", LocalizationService.Translate("Abrir topologia do scan"));
+        Equal("Pesquisar na comparação", LocalizationService.TranslateExact("Pesquisar na comparação"));
         LocalizationService.SetLanguage("en-US");
         Equal("en-US", LocalizationService.CurrentTag);
         Equal("Open scan topology", LocalizationService.Translate("Abrir topologia do scan"));
@@ -5650,7 +5655,23 @@ List<(string Name, Func<Task> Run)> tests =
             Equal(false, exportComparisonButton.IsEnabled);
             Equal("CSV (0)", exportComparisonButton.Content);
             Equal("Export visible differences as CSV, in grid order (0)", AutomationProperties.GetName(exportComparisonButton));
-            Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDevicesGrid")).IsReadOnly);
+            DataGrid comparisonGrid = (DataGrid)comparisonWindow.FindName("ComparisonDevicesGrid");
+            Equal(true, comparisonGrid.IsReadOnly);
+            Equal(nameof(ComparisonDisplayRow.BeforeIpSortKey), comparisonGrid.Columns[2].SortMemberPath);
+            Equal(nameof(ComparisonDisplayRow.AfterIpSortKey), comparisonGrid.Columns[3].SortMemberPath);
+            TextBox comparisonSearch = (TextBox)comparisonWindow.FindName("ComparisonSearchTextBox");
+            Button clearComparisonSearch = (Button)comparisonWindow.FindName("ClearComparisonSearchButton");
+            TextBlock comparisonEmpty = (TextBlock)comparisonWindow.FindName("ComparisonEmptyMessageText");
+            Equal("Search comparison", AutomationProperties.GetName(comparisonSearch));
+            Equal("Clear search", AutomationProperties.GetName(clearComparisonSearch));
+            Equal(false, clearComparisonSearch.IsEnabled);
+            comparisonSearch.SetCurrentValue(TextBox.TextProperty, "office");
+            Equal("office", comparisonWindow.Model.SearchText);
+            Equal(true, clearComparisonSearch.IsEnabled);
+            Equal("No devices match your search in this category.", comparisonEmpty.Text);
+            clearComparisonSearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Equal(string.Empty, comparisonSearch.Text);
+            Equal("No devices in this category.", comparisonEmpty.Text);
             Equal(true, ((DataGrid)comparisonWindow.FindName("ComparisonDetailsGrid")).IsReadOnly);
             comparisonWindow.Hide();
             Equal("en-US", new UiSettingsService(settingsPath).Load().Language);

@@ -17,6 +17,14 @@ internal sealed class DeviceSearchQuery
 
     public bool IsEmpty => _terms.Length == 0;
 
+    public bool MatchesAll(Func<string, string?, bool> matchesTerm)
+    {
+        foreach ((string text, string? normalizedMac) in _terms)
+            if (!matchesTerm(text, normalizedMac))
+                return false;
+        return true;
+    }
+
     public bool Matches(string searchable, string? macAddress, Func<string, bool>? matchesAdditionalField = null)
     {
         foreach ((string text, string? normalizedMac) in _terms)
